@@ -18,8 +18,8 @@
 html,body,main{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:#020305;color:var(--ink);font:15px/1.4 "PingFang SC","Microsoft YaHei",sans-serif;touch-action:none}
 main{position:fixed;inset:0;background:radial-gradient(ellipse at 48% 42%,#07090e,#030406 62%,#010103);isolation:isolate}
-#night,#sky,.shade,#editor,#pad{position:absolute;inset:0;width:100%;height:100%}
-#night,.shade,header,.dock,#guide,#toast{pointer-events:none}
+#night,#sky,.shade,#editor,#pad,#wet{position:absolute;inset:0;width:100%;height:100%}
+#night,#wet,.shade,header,.dock,#guide,#toast{pointer-events:none}
 #sky{cursor:crosshair;touch-action:none}
 .shade{background:linear-gradient(transparent 77%,#010104a6 100%)}
 header,.tools,nav,button,#tip,#colors,#guide{display:flex;align-items:center;justify-content:center}
@@ -48,7 +48,7 @@ nav{gap:16px}
 #editor{background:#02030750}
 #cancel{position:absolute;top:var(--top);right:var(--edge)}
 #board{position:absolute;top:calc(var(--top) + 64px);bottom:calc(var(--bottom) + 222px);width:min(92%,82vh);left:50%;transform:translateX(-50%);border:1px dashed #ffffff40;border-radius:24px;background:#090a0c4d;overflow:hidden}
-#pad{touch-action:none;cursor:crosshair}
+#pad{touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
 #guide{position:absolute;inset:0;color:#e5e6e993;letter-spacing:.15em;font:26px Brush,serif}
 #weight{position:absolute;left:var(--edge);top:var(--top);display:flex;align-items:center;height:40px;gap:12px;color:#bfc0c7;font-size:13px}
 #size{appearance:none;-webkit-appearance:none;background:transparent;height:40px;width:min(32vw,150px);margin:0;cursor:pointer;touch-action:none}
@@ -246,6 +246,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <label id="weight">粗细<input id="size" aria-label="画笔粗细" type="range" min="50" max="220" step="5" value="100"><i aria-hidden="true"></i></label>
 <div id="board">
 <canvas id="pad" aria-label="手绘画布"></canvas>
+<canvas id="wet" aria-hidden="true"></canvas>
 <div id="guide">在这里画下心愿</div>
 </div>
 <div class="dock">
@@ -776,6 +777,8 @@ dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
 
 // Keep the drawing in the coordinate system in which the first stroke was made.
 let ink=GOLD,brush='light',strokes=[],pointer=null,view,base;
+const wet=$('wet').getContext('2d');
+let drag=null,tipBounds=null;
 const brushes=[
   ['light','光笔',1.6],['ink','毛笔',1.4],['twin','双线',1.15],
   ['dust','星尘',3.5],['beads','珠链',13],['star','星芒',23]
@@ -815,7 +818,13 @@ function refresh(){
 // rotation and launch all use the same pattern, including scattered particles.
 function newStroke(type,color,size){
   const spacing=brushes.find(b=>b[0]===type)[2];
-  return {type,color,size,step:spacing*size,marks:[],last:null,next:0,distance:0};
+  return {type,color,size,step:spacing*size,marks:[],last:null,next:0,distance:0,
+    force:1,angle:null,seed:Math.floor(Math.random()*4294967296)};
+}
+// Keep the preview and the final stroke on the same random sequence.
+function scatter(s){
+  s.seed=(Math.imul(1664525,s.seed)+1013904223)>>>0;
+  return s.seed/4294967296;
 }
 function stamp(s,x,y,angle){
   const k=s.size;
@@ -825,19 +834,27 @@ function stamp(s,x,y,angle){
     case 'ink':{
       // A slanted nib leaves thin upstrokes and broad downstrokes.
       const pressure=.25+.75*Math.min(1,s.distance/(15*k));
-      const width=.9+4.4*pressure*Math.abs(Math.sin(angle+.66));
+      const width=.94+4.36*pressure*s.force*Math.abs(Math.sin(angle+.66));
       mark(0,0,width);
       break;
     }
     case 'twin':{
-      let dx=-Math.sin(angle)*5,dy=Math.cos(angle)*5;
-      mark(dx,dy,1.05);mark(-dx,-dy,1.05);
+      // Round the outer rail at bends. The pair is symmetric every half turn.
+      const from=s.angle??angle;
+      const turn=angle-from-Math.round((angle-from)/Math.PI)*Math.PI;
+      const count=Math.max(1,Math.ceil(Math.abs(turn)*4));
+      for(let j=1;j<=count;j++){
+        const theta=from+turn*j/count;
+        const dx=-Math.sin(theta)*5,dy=Math.cos(theta)*5;
+        mark(dx,dy,1.05);mark(-dx,-dy,1.05);
+      }
+      s.angle=angle;
       break;
     }
     case 'dust':{
       for(let j=0;j<6;j++){
-        const a=rand(0,TAU),r=12*Math.random()**1.6;
-        mark(Math.cos(a)*r,Math.sin(a)*r,rand(.48,1.54));
+        const a=scatter(s)*TAU,r=12*scatter(s)**1.6;
+        mark(Math.cos(a)*r,Math.sin(a)*r,.48+1.06*scatter(s));
       }
       break;
     }
@@ -853,16 +870,13 @@ function stamp(s,x,y,angle){
       break;
   }
 }
-function extend(s,x,y){
+function extend(s,x,y,heading=0){
   if(!s.last){
-    s.last=[x,y];stamp(s,x,y,0);s.next=s.step;return;
+    s.last=[x,y];stamp(s,x,y,heading);s.next=s.step;return;
   }
   const [ax,ay]=s.last,dx=x-ax,dy=y-ay,len=Math.hypot(dx,dy);
   if(!len)return;
   const angle=Math.atan2(dy,dx);
-  if(!s.distance&&s.type==='twin'&&s.next<=len){
-    s.marks.length=0;stamp(s,ax,ay,angle);
-  }
   for(;s.next<=len;s.next+=s.step){
     s.distance+=s.step;
     stamp(s,ax+dx*s.next/len,ay+dy*s.next/len,angle);
@@ -872,7 +886,7 @@ function extend(s,x,y){
 function trace(s,start=0,ctx=pen){
   if(start>=s.marks.length)return;
   ctx.fillStyle=ctx.shadowColor=cssColor(s.color);
-  ctx.shadowBlur=ctx===pen?6:2;
+  ctx.shadowBlur=ctx===pen||ctx===wet?6:2;
   ctx.beginPath();
   for(let j=start;j<s.marks.length;j++){
     const [x,y,r]=s.marks[j];
@@ -900,18 +914,21 @@ $('size').oninput=updateBrushes;
 updateBrushes();
 function fitPad(){
   if($('editor').hidden)return;
-  let {width,height}=pad.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
-  pad.width=width*dpr;pad.height=height*dpr;
+  if(pointer!==null)endStroke();
+  const {width,height}=pad.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
+  wet.canvas.width=pad.width=Math.round(width*dpr);
+  wet.canvas.height=pad.height=Math.round(height*dpr);
+  tipBounds=null;
   if(!strokes.length)base={width,height};
   let scale=Math.min(width/base.width,height/base.height);
   view={scale,x:(width-base.width*scale)/2,y:(height-base.height*scale)/2};
-  pen.setTransform(scale*dpr,0,0,scale*dpr,view.x*dpr,view.y*dpr);
+  for(const ctx of [pen,wet])ctx.setTransform(scale*dpr,0,0,scale*dpr,view.x*dpr,view.y*dpr);
   for(let s of strokes)trace(s);
   refresh();
 }
 window.addEventListener('resize',fitPad);
 function editor(on){
-  pointer=null;
+  if(pointer!==null)endStroke();
   scene.classList.toggle('drawing',on);$('editor').hidden=!on;
   show.edit(on);fitPad();
 }
@@ -919,28 +936,122 @@ $('draw').onclick=()=>{$('tip').classList.add('seen');editor(true)};
 onTool($('cancel'),()=>editor(false));
 onTool($('undo'),()=>{strokes.pop();fitPad()});
 onTool($('clear'),()=>{strokes=[];fitPad()});
+// Blend adjacent directions rather than raw distances, so one fast swipe
+// cannot pull a short stroke past a corner. Sharp turns keep their vertex.
+function tangent(a,b,c){
+  const u=b.x-a.x,v=b.y-a.y,x=c.x-b.x,y=c.y-b.y;
+  const m=Math.hypot(u,v)||1,n=Math.hypot(x,y)||1;
+  const softness=clamp(((u*x+v*y)/(m*n)-.04)/.59);
+  return [(u/m+x/n)*softness*.5,(v/m+y/n)*softness*.5];
+}
+function segment(s,prev,a,b,next){
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+  if(!d)return;
+  const start=prev?tangent(prev,a,b):[dx/d,dy/d];
+  const end=next?tangent(a,b,next):[dx/d,dy/d];
+  // At an open end estimate the tangent from the neighboring arc only
+  // for shallow turns. This also smooths the seam of a hand-drawn loop.
+  if(!prev && next && Math.hypot(...end)>.9){
+    start[0]=2*dx/d-end[0];start[1]=2*dy/d-end[1];
+  }
+  if(prev && !next && Math.hypot(...start)>.9){
+    end[0]=2*dx/d-start[0];end[1]=2*dy/d-start[1];
+  }
+  if(!s.last){
+    s.force=a.force;
+    extend(s,a.x,a.y,Math.atan2(dy,dx));
+  }
+  // Subdivide cubic Hermite curves before the brush's arc-length sampler.
+  const steps=Math.max(1,Math.ceil(d*view.scale/1.8));
+  for(let i=1;i<=steps;i++){
+    const t=i/steps,r=1-t,blend=t*t*(3-2*t);
+    const left=d*t*r*r,right=-d*t*t*r;
+    s.force=a.force+(b.force-a.force)*t;
+    extend(s,a.x+dx*blend+left*start[0]+right*end[0],
+             a.y+dy*blend+left*start[1]+right*end[1]);
+  }
+}
+function finishTip(s,a,b){
+  if(!a){
+    s.force=b.force;extend(s,b.x,b.y);return;
+  }
+  // Close short lines exactly at lift-off without changing stamp spacing.
+  if(['light','ink','twin'].includes(s.type)&&s.step-s.next>.12*s.step){
+    stamp(s,b.x,b.y,Math.atan2(b.y-a.y,b.x-a.x));
+  }
+}
+function clearTip(){
+  if(tipBounds)wet.clearRect(...tipBounds);
+  tipBounds=null;
+}
+function paintTail(final){
+  clearTip();
+  const {stroke,prev,a,b}=drag;
+  const s=final?stroke:{...stroke,marks:[]};
+  const start=s.marks.length;
+  if(a)segment(s,prev,a,b,null);
+  finishTip(s,a,b);
+  trace(s,start,final?pen:wet);
+  if(!final){
+    const p=a||b,padSize=16*stroke.size+14/view.scale;
+    tipBounds=[Math.min(p.x,b.x)-padSize,Math.min(p.y,b.y)-padSize,
+      Math.abs(p.x-b.x)+2*padSize,Math.abs(p.y-b.y)+2*padSize];
+  }
+}
+function readSample(e,final=false){
+  const {rect,stroke,b}=drag;
+  let x=(clamp(e.clientX-rect.left,0,rect.width)-view.x)/view.scale;
+  let y=(clamp(e.clientY-rect.top,0,rect.height)-view.y)/view.scale;
+  const stylus=e.pointerType==='pen',finger=e.pointerType==='touch';
+  let force=stylus && e.pressure>0 ? .48+.95*Math.sqrt(e.pressure) : 1;
+  if(b){
+    const distance=Math.hypot(x-b.x,y-b.y)*view.scale;
+    if(distance<(final ? .18 : .42))return;
+    const dt=clamp(e.timeStamp-b.time,1,48);
+    // Suppress finger tremor over a few pixels. At speed, track the input
+    // directly. Never smooth away the actual lift-off position.
+    const gain=final ? 1 : clamp((stylus ? .58 : finger ? .22 : .4)+distance*.092+dt*.0015);
+    x=b.x+(x-b.x)*gain;y=b.y+(y-b.y)*gain;
+    if(!final && distance*gain<(finger ? .82 : .45))return;
+    if(!stylus)force=1.09-.35*clamp(distance*gain/dt/1.25);
+    force=final?b.force:b.force+(force-b.force)*clamp(dt/32,.14,.65);
+  }
+  const point={x,y,force,time:e.timeStamp};
+  if(drag.a){
+    segment(stroke,drag.prev,drag.a,b,point);
+    drag.prev=drag.a;
+  }
+  drag.a=b;drag.b=point;
+}
 function move(e){
   if(e.pointerId!==pointer)return;
-  const rect=pad.getBoundingClientRect();
-  const stroke=strokes[strokes.length-1];
-  const x=(clamp(e.clientX-rect.left,0,rect.width)-view.x)/view.scale;
-  const y=(clamp(e.clientY-rect.top,0,rect.height)-view.y)/view.scale;
-  if(stroke.last&&Math.hypot(x-stroke.last[0],y-stroke.last[1])*view.scale<.6)return;
-  const start=stroke.marks.length;
-  const align=stroke.type==='twin' && stroke.last && !stroke.distance;
-  extend(stroke,x,y);
-  if(align && stroke.distance)fitPad();else trace(stroke,start);
+  const s=drag.stroke,start=s.marks.length,previous=drag.b;
+  const samples=e.getCoalescedEvents?.();
+  if(samples?.length){
+    for(const sample of samples)readSample(sample);
+  }else readSample(e);
+  if(drag.b===previous)return;
+  trace(s,start);
+  paintTail(false);
+}
+function endStroke(e){
+  const s=drag.stroke,start=s.marks.length;
+  if(e?.type==='pointerup')readSample(e,true);
+  trace(s,start);
+  paintTail(true);
+  pointer=null;drag=null;refresh();
 }
 pad.onpointerdown=e=>{
-  if(pointer!==null || e.button!==0)return;
+  if(pointer!==null||e.button!==0)return;
   pointer=e.pointerId;pad.setPointerCapture(pointer);
-  strokes.push(newStroke(brush,ink,Number($('size').value)/100/view.scale));move(e);refresh();
+  const stroke=newStroke(brush,ink,Number($('size').value)/100/view.scale);
+  drag={stroke,rect:pad.getBoundingClientRect(),prev:null,a:null,b:null};
+  strokes.push(stroke);
+  readSample(e);paintTail(false);refresh();
 };
 pad.onpointermove=move;
 pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
-  if(e.pointerId!==pointer)return;
-  if(e.type==='pointerup')move(e);
-  pointer=null;refresh();
+  if(e.pointerId===pointer)endStroke(e);
 };
 function sample(){
   // Keep the particle budget proportional across strokes, including tiny accents.
