@@ -46,7 +46,9 @@ nav{gap:16px}
 #guide[hidden],[hidden],.immersive #audio,.immersive #home,.drawing .tools,.drawing #home{display:none}
 .immersive #full{opacity:.55}
 #editor{background:#02030750}
-#cancel{position:absolute;top:var(--top);right:var(--edge)}
+#workTools{position:absolute;top:var(--top);right:var(--edge);display:flex;align-items:center}
+#save{height:36px;min-width:56px;font-size:14px;color:#f6f6fa;background:#ffffff10;border-color:#ffffff35;margin-right:4px}
+.immersive #gallery{display:none}
 #board{position:absolute;top:calc(var(--top) + 64px);bottom:calc(var(--bottom) + 222px);width:min(92%,82vh);left:50%;transform:translateX(-50%);border:1px dashed #ffffff40;border-radius:24px;background:#090a0c4d;overflow:hidden}
 #pad{touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
 #guide{position:absolute;inset:0;color:#e5e6e993;letter-spacing:.15em;font:26px Brush,serif}
@@ -110,6 +112,57 @@ main:has(dialog[open]) #tip{visibility:hidden}
   #board{bottom:170px;width:92%}
   #brushes,#editor #colors{position:static;width:94%;margin:0 auto}
   #brushes canvas{width:10vw}
+}
+
+/* The library stays off the sky until requested. */
+.sheet{inset:0;margin:auto;padding:18px;width:min(92%,480px);max-height:86vh;max-height:86dvh;overflow:auto;touch-action:pan-y;background:#101116f7;border-radius:22px}
+.sheet::backdrop{background:#000a}
+.sheet h2{margin:0;color:#f8f9fc;font-size:19px;font-weight:500;letter-spacing:.08em}
+.sheet button{min-width:0;font-size:14px;letter-spacing:.02em}
+.sheet .note{color:#aaabb6;margin:8px 0 16px;font-size:12px;line-height:1.7}
+.sheet .actions,.albumHead,.workInfo{display:flex;align-items:center;justify-content:space-between}
+.sheet .actions{gap:8px}
+.sheet .actions button{flex:1;height:42px;background:#ffffff09;border-color:#ffffff21}
+.sheet .actions .primary{background:#f2f2f5;color:#101217;font-weight:600}
+#saveDialog{width:min(92%,380px)}
+#savePreview{display:block;width:100%;height:auto;margin:16px 0;background:#05060b;border-radius:14px}
+#workName{display:block;width:100%;background:#07080d;border:1px solid #ffffff2a;border-radius:12px;padding:10px 12px;color:white;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text;touch-action:auto}
+#workName:focus{outline:1px solid #b3b6c5}
+#album[open]{display:flex;flex-direction:column}
+#album .round{height:36px;width:36px}
+#album>.actions,.albumHead,#albumNote{flex-shrink:0}
+main:has(.sheet[open]) #toast{visibility:hidden}
+#albumNote{margin:4px 0 14px}
+#collection{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:12px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin:0 -3px;padding:3px;min-height:68px}
+#collection>p{grid-column:1/-1;font-size:14px;line-height:1.9;text-align:center;color:#b9bac6;padding:20px 0}
+#collection article{background:#08090f;border-radius:15px;overflow:hidden;border:1px solid #ffffff16;padding:0 7px 8px}
+#collection canvas{width:100%;height:auto;display:block;touch-action:pan-y}
+.workInfo{padding-left:5px}
+.workInfo strong{font-size:14px;font-weight:500;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#collection .removeWork{height:38px;width:34px;color:#a4a5b1;flex:none}
+.removeWork svg{width:16px;height:16px}
+#collection .actions{gap:4px}
+#collection .actions button{height:36px;font-size:13px;padding:0}
+#collection .replay{background:#ffffff19;color:#fff}
+#album>.actions{margin-top:14px}
+#album>.actions button{color:#c7c9d5;background:none;border-color:transparent;height:36px}
+@media(max-width:420px){
+  #weight{gap:7px}
+  #weight i{width:20px}
+  #size{width:clamp(58px,calc(100vw - 260px),124px)}
+  #workTools button.round{width:38px}
+  #save{min-width:50px;margin-right:0}
+  #collection{gap:8px}
+}
+@media(max-width:350px){.sheet{padding:12px}}
+@media(max-height:540px){
+  #savePreview{display:none}
+  #workName{margin-top:10px}
+  #album{width:92%;max-height:96vh;padding:8px 14px}
+  #collection{grid-template-columns:repeat(auto-fill,minmax(142px,1fr))}
+  #album>.actions{margin-top:4px}
+  #albumNote{margin:0 0 5px}
+  #workTools button.round{height:36px}
 }
 </style>
 <!--
@@ -223,6 +276,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 <symbol id="undo-icon" viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h11a5 5 0 1 1 0 10h-4"/></symbol>
 <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 5v5m4-5v5"/></symbol>
+<symbol id="album-icon" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M6 3h12M4 17l4.6-4.6a1 1 0 0 1 1.4 0l3.1 3.1 2.1-2.1a1 1 0 0 1 1.4 0l4.2 4.2"/><circle cx="15.8" cy="10.2" r="1" fill="currentColor" stroke="none"/></symbol>
 </defs></svg>
 <main id="scene">
 <canvas id="night"></canvas>
@@ -230,6 +284,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div class="shade"></div>
 <header>
 <div class="tools">
+<button class="round" id="gallery" aria-haspopup="dialog" aria-label="我的画作" title="我的画作"><svg><use href="#album-icon"/></svg></button>
 <button class="round" id="audio" aria-label="开启音效"><svg><use href="#mute"/></svg></button>
 <button class="round" id="full" aria-label="全屏观赏"><svg><use href="#expand"/></svg></button>
 </div>
@@ -258,11 +313,38 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <button id="clear"><svg><use href="#trash"/></svg>清空</button>
 </nav>
 </div>
+<div id="workTools">
+<button id="save" aria-haspopup="dialog" disabled>保存</button>
+<button class="round" id="browse" aria-haspopup="dialog" aria-label="我的画作" title="我的画作"><svg><use href="#album-icon"/></svg></button>
 <button id="cancel" class="round" aria-label="退出绘画"><svg><use href="#close"/></svg></button>
+</div>
 </section>
 <dialog id="choices" aria-label="烟花样式">
 <div id="options"></div>
 </dialog>
+<dialog id="saveDialog" class="sheet" aria-labelledby="saveHeading">
+<form id="saveForm">
+<h2 id="saveHeading">保存画作</h2>
+<canvas id="savePreview" width="560" height="250" aria-hidden="true"></canvas>
+<input id="workName" placeholder="给烟花取个名字（选填）" aria-label="作品名称" maxlength="32" autocomplete="off" enterkeyhint="done">
+<p class="note" id="saveNote" role="status">仅保存在当前浏览器。再次保存会保留原作。</p>
+<div class="actions"><button type="button" id="dismissSave">取消</button><button class="primary" id="commitSave">保存作品</button></div>
+</form>
+</dialog>
+<dialog id="album" class="sheet" aria-labelledby="albumHeading">
+<div class="albumHead"><h2 id="albumHeading">我的画作</h2><button class="round" id="dismissAlbum" aria-label="关闭我的画作"><svg><use href="#close"/></svg></button></div>
+<p class="note" id="albumNote" role="status">仅存于本机浏览器，清理数据前请先备份。</p>
+<div id="collection"></div>
+<div class="actions"><button id="importWorks">导入备份</button><button id="exportWorks">导出备份</button></div>
+<input type="file" id="backupFile" accept=".json,application/json" hidden>
+</dialog>
+<template id="workCard">
+<article>
+<canvas width="360" height="250" aria-hidden="true"></canvas>
+<div class="workInfo"><strong></strong><button class="removeWork" aria-label="删除画作"><svg><use href="#trash"/></svg></button></div>
+<div class="actions"><button class="resume">续画</button><button class="replay">燃放</button></div>
+</article>
+</template>
 <div id="toast" role="status"></div>
 </main>
 <script>'use strict';
@@ -812,7 +894,8 @@ for(const [name,color] of palette){
 function refresh(){
   const empty=strokes.length===0;
   $('guide').hidden=!empty;
-  for(let id of ['launch','undo','clear'])$(id).disabled=empty||pointer!==null;
+  $('browse').disabled=pointer!==null;
+  for(let id of ['launch','undo','clear','save'])$(id).disabled=empty||pointer!==null;
 }
 // Place brush marks at fixed distances. Store the exact marks so that undo,
 // rotation and launch all use the same pattern, including scattered particles.
@@ -934,8 +1017,8 @@ function editor(on){
 }
 $('draw').onclick=()=>{$('tip').classList.add('seen');editor(true)};
 onTool($('cancel'),()=>editor(false));
-onTool($('undo'),()=>{strokes.pop();fitPad()});
-onTool($('clear'),()=>{strokes=[];fitPad()});
+onTool($('undo'),()=>{strokes.pop();fitPad();saveDraft()});
+onTool($('clear'),()=>{strokes=[];fitPad();saveDraft()});
 // Blend adjacent directions rather than raw distances, so one fast swipe
 // cannot pull a short stroke past a corner. Sharp turns keep their vertex.
 function tangent(a,b,c){
@@ -1039,7 +1122,7 @@ function endStroke(e){
   if(e?.type==='pointerup')readSample(e,true);
   trace(s,start);
   paintTail(true);
-  pointer=null;drag=null;refresh();
+  pointer=null;drag=null;refresh();saveDraft();
 }
 pad.onpointerdown=e=>{
   if(pointer!==null||e.button!==0)return;
@@ -1053,11 +1136,11 @@ pad.onpointermove=move;
 pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
   if(e.pointerId===pointer)endStroke(e);
 };
-function sample(){
+function sample(drawing=strokes){
   // Keep the particle budget proportional across strokes, including tiny accents.
-  const total=strokes.reduce((n,s)=>n+s.marks.length,0);
+  const total=drawing.reduce((n,s)=>n+s.marks.length,0);
   const out=[];
-  for(const s of strokes){
+  for(const s of drawing){
     const n=s.marks.length,count=Math.ceil(n*Math.min(1,1450/total));
     for(let i=0;i<count;i++){
       const index=count===1?0:Math.round(i*(n-1)/(count-1));
@@ -1071,11 +1154,230 @@ onTool($('launch'),()=>{
   const points=sample();editor(false);show.launch(points);
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!dialog.open){
+  if(e.key==='Escape'&&!document.querySelector('dialog[open]')){
     if(!$('editor').hidden)editor(false);
     else immersive(false);
   }
 });
+</script>
+<script>'use strict';
+// Only finished strokes are stored. Neither the transient pointer state nor
+// the animation is needed to redraw a work with the very same particle positions.
+const album=$('album'),saveDialog=$('saveDialog'),collection=$('collection');
+const albumHint=$('albumNote').textContent,saveHint=$('saveNote').textContent;
+let currentId=null,storageWarning=false;
+const database=new Promise((resolve,reject)=>{
+  const request=indexedDB.open('ydklxsg-drawings',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('drawings',{keyPath:'id'});
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+  request.onblocked=()=>reject(new Error('blocked'));
+});
+async function transaction(mode,operation){
+  const db=await database;
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('drawings',mode);
+    tx.onabort=()=>reject(tx.error);
+    const request=operation(tx.objectStore('drawings'));
+    tx.oncomplete=()=>resolve(request?.result);
+  });
+}
+function snapshot(id,name=''){
+  return {id,name,created:Date.now(),base:{...base},strokes:strokes.map(({type,color,size,marks})=>({type,color,size,marks}))};
+}
+function storeWork(work){
+  return transaction('readwrite',store=>store.add(work));
+}
+function saveDraft(id=null){
+  currentId=id;
+  const work=strokes.length?{...snapshot('draft'),savedId:id}:null;
+  return transaction('readwrite',store=>work?store.put(work):store.delete('draft'))
+    .catch(()=>{
+      if(!storageWarning)notify('草稿未保存，请检查浏览器存储权限或空间');
+      storageWarning=true;
+    });
+}
+function restore(work){
+  base={...work.base};
+  // Keep the same color objects as the palette, including neutral white.
+  strokes=work.strokes.map(s=>({...s,color:palette.find(([,c])=>c.every((v,i)=>v===s.color[i]))?.[1]||s.color}));
+  currentId=work.id==='draft'?work.savedId:work.id;
+  fitPad();
+}
+async function loadDraft(){
+  try{
+    const work=await transaction('readonly',store=>store.get('draft'));
+    if(work && !strokes.length && pointer===null)restore(work);
+  }catch{
+    storageWarning=true;
+    notify('当前浏览器无法保存画作，请检查存储权限');
+  }
+}
+function workId(){
+  return 'work-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);
+}
+function defaultName(){
+  const date=new Date();
+  return (date.getMonth()+1)+'月'+date.getDate()+'日 '+date.toTimeString().slice(0,5);
+}
+function preview(canvas,work){
+  const ctx=canvas.getContext('2d');
+  ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height);
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const stroke of work.strokes){
+    for(const [x,y,r] of stroke.marks){
+      left=Math.min(left,x-r);right=Math.max(right,x+r);
+      top=Math.min(top,y-r);bottom=Math.max(bottom,y+r);
+    }
+  }
+  const scale=Math.min(canvas.width*.86/(right-left),canvas.height*.8/(bottom-top),5);
+  ctx.translate(canvas.width/2,canvas.height/2);
+  ctx.scale(scale,scale);ctx.translate(-(left+right)/2,-(top+bottom)/2);
+  for(const s of work.strokes)trace(s,0,ctx);
+}
+onTool($('save'),()=>{
+  if(pointer!==null||!strokes.length)return;
+  $('saveNote').textContent=saveHint;
+  $('workName').value='';
+  preview($('savePreview'),{strokes});
+  $('toast').classList.remove('show');
+  saveDialog.showModal();
+});
+$('dismissSave').onclick=()=>saveDialog.close();
+$('saveForm').onsubmit=async event=>{
+  event.preventDefault();
+  if($('commitSave').disabled)return;
+  const work=snapshot(workId(),$('workName').value.trim()||defaultName());
+  $('commitSave').disabled=true;
+  try{
+    await storeWork(work);
+    saveDraft(work.id);
+    saveDialog.close();
+    notify('已保存到「我的画作」');
+  }catch{
+    $('saveNote').textContent='保存失败，请检查浏览器存储权限或剩余空间。';
+  }finally{$('commitSave').disabled=false}
+};
+function displayMessage(message){
+  const p=document.createElement('p');
+  p.textContent=message;collection.replaceChildren(p);
+}
+async function resume(work){
+  if(strokes.length && !currentId){
+    if(!confirm('当前草稿还没保存。要先将它存为作品，再打开所选画作吗？'))return;
+    try{await storeWork(snapshot(workId(),defaultName()))}
+    catch{$('albumNote').textContent='无法保存当前草稿，已保留画板内容。';return}
+  }
+  album.close();
+  restore(work);
+  if($('editor').hidden)editor(true);
+  saveDraft(work.id);
+}
+function card(work){
+  const item=$('workCard').content.firstElementChild.cloneNode(true);
+  item.querySelector('strong').textContent=work.name;
+  preview(item.querySelector('canvas'),work);
+  item.querySelector('.resume').onclick=()=>resume(work);
+  item.querySelector('.replay').onclick=()=>{
+    album.close();editor(false);$('tip').classList.add('seen');
+    show.launch(sample(work.strokes));
+  };
+  item.querySelector('.removeWork').onclick=async()=>{
+    if(!confirm('从「我的画作」中删除《'+work.name+'》？'))return;
+    try{
+      await transaction('readwrite',store=>store.delete(work.id));
+      if(currentId===work.id)saveDraft();
+      item.remove();
+      if(!collection.childElementCount)emptyAlbum();
+    }catch{$('albumNote').textContent='删除失败，画作仍在。'}
+  };
+  return item;
+}
+function emptyAlbum(){
+  displayMessage('还没有作品。在画板上点「保存」即可收藏。');
+  $('exportWorks').disabled=true;
+}
+function allWorks(){
+  return transaction('readonly',store=>store.getAll())
+    .then(rows=>rows.filter(w=>w.id!=='draft').sort((a,b)=>b.created-a.created));
+}
+async function renderAlbum(){
+  displayMessage('正在读取画作…');
+  $('exportWorks').disabled=true;
+  try{
+    const works=await allWorks();
+    if(!works.length)return emptyAlbum();
+    collection.replaceChildren(...works.map(card));
+    collection.scrollTop=0;
+    $('exportWorks').disabled=false;
+  }catch{displayMessage('无法读取画作，请检查浏览器存储权限。')}
+}
+function openAlbum(){
+  $('albumNote').textContent=albumHint;
+  $('toast').classList.remove('show');
+  album.showModal();renderAlbum();
+}
+$('gallery').onclick=openAlbum;
+onTool($('browse'),openAlbum);
+$('dismissAlbum').onclick=()=>album.close();
+album.onclose=()=>collection.replaceChildren();
+
+// A backup contains data only. Validate the entire file before starting a
+// transaction, and never replace a local work with an imported copy.
+function unpack(text){
+  const file=JSON.parse(text);
+  if(file.format!=='ydklxsg-v1'||!Array.isArray(file.works)||!file.works.length)throw Error();
+  const validSize=v=>Number.isFinite(v)&&v>0&&v<100000;
+  return file.works.map(({id,name,created,base,strokes})=>{
+    if(typeof id!=='string'||!/^work-\d{10,16}-[a-z0-9]{1,12}$/.test(id)||
+       typeof name!=='string'||!name.length||name.length>32||!Number.isSafeInteger(created)||
+       !validSize(base.width)||!validSize(base.height)||!Array.isArray(strokes)||!strokes.length)throw Error();
+    const clean=strokes.map(({type,size,color,marks})=>{
+      if(!brushes.some(b=>b[0]===type)||!validSize(size)||!Array.isArray(color)||color.length!==3||
+         !color.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!Array.isArray(marks)||!marks.length)throw Error();
+      for(const m of marks){
+        if(!Array.isArray(m)||m.length!==3||!m.every(v=>Number.isFinite(v)&&Math.abs(v)<100000)||m[2]<=0)throw Error();
+      }
+      return {type,size,color,marks};
+    });
+    return {id,name,created,base:{width:base.width,height:base.height},strokes:clean};
+  });
+}
+$('exportWorks').onclick=async()=>{
+  try{
+    const works=await allWorks();
+    if(!works.length)return emptyAlbum();
+    const blob=new Blob([JSON.stringify({format:'ydklxsg-v1',works})],{type:'application/json'});
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);
+    link.download='烟花画作-'+new Date().toISOString().slice(0,10)+'.json';
+    album.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  }catch{$('albumNote').textContent='无法导出，请重试。'}
+};
+$('importWorks').onclick=()=>$('backupFile').click();
+$('backupFile').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file)return;
+  let works;
+  try{works=unpack(await file.text())}
+  catch{$('albumNote').textContent='无法识别这个文件，请选择导出的烟花画作备份。';return}
+  try{
+    let count=0;
+    await transaction('readwrite',store=>{
+      const request=store.getAllKeys();
+      request.onsuccess=()=>{
+        const known=new Set(request.result);
+        for(const work of works)if(!known.has(work.id)){
+          known.add(work.id);store.add(work);count++;
+        }
+      };
+    });
+    await renderAlbum();
+    $('albumNote').textContent=count?'已导入 '+count+' 幅画作，重复作品已跳过。':'这些作品已经在画册中。';
+  }catch{$('albumNote').textContent='导入失败，请检查剩余存储空间。'}
+};
+loadDraft();
 </script>
 </body>
 </html>
