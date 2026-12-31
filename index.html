@@ -71,6 +71,9 @@ nav{gap:16px}
 dialog{position:absolute;inset:auto 0 calc(var(--bottom) + 86px);width:min(92%,530px);margin:0 auto;padding:12px;border:1px solid #ffffff2a;border-radius:25px;color:inherit;background:#0f1013f2;backdrop-filter:blur(20px)}
 dialog::backdrop{background:#0004}
 main:has(dialog[open]) #tip{visibility:hidden}
+#choices{max-height:calc(100vh - var(--bottom) - 104px);max-height:calc(100dvh - var(--bottom) - 104px);overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+#seeSamples{margin:8px auto 0;width:100%;height:44px;border-top:1px solid #ffffff18;border-radius:0;letter-spacing:.08em;font-size:14px;gap:3px;padding-top:8px}
+#seeSamples svg{width:15px;height:15px}
 #options{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
 #options button{flex-direction:column;width:100%;min-width:0;height:94px;gap:3px;background:transparent;box-shadow:none;border:1px solid transparent;border-radius:15px;backdrop-filter:none;font-size:14px}
 #options canvas{width:54px;height:54px}
@@ -107,6 +110,9 @@ main:has(dialog[open]) #tip{visibility:hidden}
   #options button{font-size:12px}
   nav button,.primary{min-width:min(110px,29vw)}
   dialog{bottom:62px}
+  #choices{max-height:calc(100vh - 72px);max-height:calc(100dvh - 72px)}
+  #options button{height:76px}
+  #options canvas{width:48px;height:48px}
 }
 @media(max-height:540px) and (max-width:540px){
   #board{bottom:170px;width:92%}
@@ -128,22 +134,24 @@ main:has(dialog[open]) #tip{visibility:hidden}
 #savePreview{display:block;width:100%;height:auto;margin:16px 0;background:#05060b;border-radius:14px}
 #workName{display:block;width:100%;background:#07080d;border:1px solid #ffffff2a;border-radius:12px;padding:10px 12px;color:white;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text;touch-action:auto}
 #workName:focus{outline:1px solid #b3b6c5}
-#album[open]{display:flex;flex-direction:column}
-#album .round{height:36px;width:36px}
-#album>.actions,.albumHead,#albumNote{flex-shrink:0}
+.library[open]{display:flex;flex-direction:column}
+.library .round{height:36px;width:36px}
+#albumSamples{margin-left:auto;margin-right:6px;color:#d8dbe4;height:38px}
+#sampleGrid .workInfo{height:34px;justify-content:center;padding:0}
+#album>.actions,.albumHead,.library .note{flex-shrink:0}
 main:has(.sheet[open]) #toast{visibility:hidden}
-#albumNote{margin:4px 0 14px}
-#collection{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:12px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin:0 -3px;padding:3px;min-height:68px}
-#collection>p{grid-column:1/-1;font-size:14px;line-height:1.9;text-align:center;color:#b9bac6;padding:20px 0}
-#collection article{background:#08090f;border-radius:15px;overflow:hidden;border:1px solid #ffffff16;padding:0 7px 8px}
-#collection canvas{width:100%;height:auto;display:block;touch-action:pan-y}
+.library .note{margin:4px 0 14px}
+.worksGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:12px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin:0 -3px;padding:3px;min-height:68px}
+.worksGrid>p{grid-column:1/-1;font-size:14px;line-height:1.9;text-align:center;color:#b9bac6;padding:20px 0}
+.worksGrid article{background:#08090f;border-radius:15px;overflow:hidden;border:1px solid #ffffff16;padding:0 7px 8px}
+.worksGrid canvas{width:100%;height:auto;display:block;touch-action:pan-y}
 .workInfo{padding-left:5px}
 .workInfo strong{font-size:14px;font-weight:500;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#collection .removeWork{height:38px;width:34px;color:#a4a5b1;flex:none}
+.worksGrid .removeWork{height:38px;width:34px;color:#a4a5b1;flex:none}
 .removeWork svg{width:16px;height:16px}
-#collection .actions{gap:4px}
-#collection .actions button{height:36px;font-size:13px;padding:0}
-#collection .replay{background:#ffffff19;color:#fff}
+.worksGrid .actions{gap:4px}
+.worksGrid .actions button{height:36px;font-size:13px;padding:0}
+.worksGrid .replay{background:#ffffff19;color:#fff}
 #album>.actions{margin-top:14px}
 #album>.actions button{color:#c7c9d5;background:none;border-color:transparent;height:36px}
 @media(max-width:420px){
@@ -152,16 +160,16 @@ main:has(.sheet[open]) #toast{visibility:hidden}
   #size{width:clamp(58px,calc(100vw - 260px),124px)}
   #workTools button.round{width:38px}
   #save{min-width:50px;margin-right:0}
-  #collection{gap:8px}
+  .worksGrid{gap:8px}
 }
 @media(max-width:350px){.sheet{padding:12px}}
 @media(max-height:540px){
   #savePreview{display:none}
   #workName{margin-top:10px}
-  #album{width:92%;max-height:96vh;padding:8px 14px}
-  #collection{grid-template-columns:repeat(auto-fill,minmax(142px,1fr))}
+  .library{width:92%;max-height:96vh;padding:8px 14px}
+  .worksGrid{grid-template-columns:repeat(auto-fill,minmax(142px,1fr))}
   #album>.actions{margin-top:4px}
-  #albumNote{margin:0 0 5px}
+  .library .note{margin:0 0 5px}
   #workTools button.round{height:36px}
 }
 </style>
@@ -321,6 +329,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </section>
 <dialog id="choices" aria-label="烟花样式">
 <div id="options"></div>
+<button id="seeSamples" aria-haspopup="dialog">图案样本<svg aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
 </dialog>
 <dialog id="saveDialog" class="sheet" aria-labelledby="saveHeading">
 <form id="saveForm">
@@ -331,10 +340,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div class="actions"><button type="button" id="dismissSave">取消</button><button class="primary" id="commitSave">保存作品</button></div>
 </form>
 </dialog>
-<dialog id="album" class="sheet" aria-labelledby="albumHeading">
-<div class="albumHead"><h2 id="albumHeading">我的画作</h2><button class="round" id="dismissAlbum" aria-label="关闭我的画作"><svg><use href="#close"/></svg></button></div>
+<dialog id="samples" class="sheet library" aria-labelledby="samplesHeading">
+<div class="albumHead"><h2 id="samplesHeading">图案样本</h2><button class="round" id="dismissSamples" aria-label="关闭图案样本"><svg><use href="#close"/></svg></button></div>
+<p class="note" id="samplesNote" role="status">可以直接燃放，也可以改画后保存到「我的画作」。</p>
+<div id="sampleGrid" class="worksGrid"></div>
+</dialog>
+<dialog id="album" class="sheet library" aria-labelledby="albumHeading">
+<div class="albumHead"><h2 id="albumHeading">我的画作</h2><button id="albumSamples" aria-haspopup="dialog">图案样本</button><button class="round" id="dismissAlbum" aria-label="关闭我的画作"><svg><use href="#close"/></svg></button></div>
 <p class="note" id="albumNote" role="status">仅存于本机浏览器，清理数据前请先备份。</p>
-<div id="collection"></div>
+<div id="collection" class="worksGrid"></div>
 <div class="actions"><button id="importWorks">导入备份</button><button id="exportWorks">导出备份</button></div>
 <input type="file" id="backupFile" accept=".json,application/json" hidden>
 </dialog>
@@ -465,10 +479,56 @@ const shells=[
   ['红梅',RED,ROSE,IVORY],
   ['蓝星',BLUE,ICE,WHITE],
   ['翡翠',TEAL,ICE,GOLD],
-  ['紫霞',LILAC,PINK,ROSE]
+  ['紫霞',LILAC,PINK,ROSE],
+  ['双环',ICE,GOLD],
+  ['爱心',ROSE,PINK],
+  ['星愿',IVORY,GOLD],
+  ['棕榈',GOLD,HONEY],
+  ['花冠',LILAC,PINK],
+  ['旋涡',TEAL,ICE]
 ];
 const TAU=2*Math.PI,rand=(a,b)=>a+(b-a)*Math.random(),pick=a=>a[Math.floor(Math.random()*a.length)];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b));
+const randomShell=()=>Math.floor(rand(1,shells.length));
+// Emit the same geometry for the style swatch and the expanding shell.
+function patternStars(type,count,emit){
+  const [,primary,accent]=shells[type];
+  const polar=(a,r,c)=>emit(Math.cos(a)*r,Math.sin(a)*r,c);
+  for(let i=0;i<count;i++){
+    const u=i/count,a=TAU*u;
+    switch(type){
+      case 6:
+        polar(a*(u<2/3?1.5:3),u<2/3?.96:.51,u<2/3?primary:accent);
+        break;
+      case 7:
+        emit(.96*Math.sin(a)**3,(5*Math.cos(2*a)+2*Math.cos(3*a)+Math.cos(4*a)-13*Math.cos(a)-2)/16,
+             i%4?primary:accent);
+        break;
+      case 8:{
+        const edge=Math.floor(u*10),f=u*10-edge,t=edge*TAU/10-TAU/4;
+        const r=(edge%2?.44:1)*(1-f),s=(edge%2?1:.44)*f;
+        emit(r*Math.cos(t)+s*Math.cos(t+TAU/10),r*Math.sin(t)+s*Math.sin(t+TAU/10),i%3?accent:primary);
+        break;
+      }
+      case 9:{
+        const branch=i%10,angle=branch*TAU/10+.18+.038*Math.sin(i*17);
+        const r=(.48+.59*u)*(.91+.1*Math.cos(branch*4));
+        emit(Math.cos(angle)*r,Math.sin(angle)*r-.16,u>.74?primary:accent);
+        break;
+      }
+      case 10:
+        if(u<.15)polar(a/.15,.18,IVORY);
+        else{
+          const t=(u-.15)/.85*TAU;
+          polar(t-TAU/4,.71+.27*Math.cos(5*t),Math.cos(5*t)>.25?accent:primary);
+        }
+        break;
+      case 11:
+        polar(a*1.24+Math.PI*(i%2),.08+.95*u,i%2?primary:accent);
+        break;
+    }
+  }
+}
 function fireShow(canvas,night,sound){
   const render=makeRenderer(canvas),{dot}=render;
   let w,h,unit,px,ratio,quality=render.gpu?1:.68,t=0,prev=0,index=0,next=0,enabled=true,editing=false,style=0;
@@ -523,6 +583,14 @@ function fireShow(canvas,night,sound){
         star.phase=stars.length/shape.length*TAU;
         stars.push(star);
       }
+    }else if(type>=6){
+      const palm=type===9;
+      patternStars(type,Math.max(120,count), (dx,dy,color)=>{
+        const spread=palm?.03:.012;
+        const star=makeStar(dx+rand(-spread,spread),dy+rand(-spread,spread),color,
+          rand(1.78,2.44),rand(.84,1.32),palm?rand(1.87,2.3):rand(3.4,3.8));
+        stars.push(star);
+      });
     }else{
       // A projected sphere with a slightly uneven outer rind and a contrasting pistil.
       for(let i=0;i<count;i++){
@@ -597,7 +665,8 @@ function fireShow(canvas,night,sound){
     const age=t-b.birth,X=b.x*w,Y=b.y*h,shape=b.shape;
     let R=b.r*unit;
     if(shape)R=Math.min(R,w*.39/b.width,h*.233/b.height);
-    const g=shape?.012:b.willow?.111:.089;
+    const outline=b.type>=6&&b.type!==9;
+    const g=shape?.012:outline?.034:b.type===9?.16:b.willow?.111:.089;
     const fade=clamp(1-age/(b.willow?3.2:2.55)),flash=motion?0:Math.exp(-age*12);
     if(fade>0){
       const haze=fade*(shape?Math.exp(-age*4.5):clamp(1.5-age));
@@ -622,7 +691,7 @@ function fireShow(canvas,night,sound){
         p+=Math.max(0,a-1.18)**2*.035;
       }
       const x=X+dx*p+drift*a, y=Y+dy*p+R*fall*a*a;
-      const tail=shape?.55:b.willow?.91:.65;
+      const tail=shape?.55:outline?.29:b.type===9?.95:b.willow?.91:.65;
       let len=Math.min(a,tail*(.8+s.b*.2)),end=Math.max(0,a-len);
       let extent=p-drag(end,s.k);
       // Gravity still lengthens the trail after radial expansion has slowed.
@@ -678,6 +747,7 @@ function fireShow(canvas,night,sound){
       y+=(i%3===0?.012:.096);
       r*=i%3===0?.996:1.03;
     }else if(ratio<1.25)r*=.87;
+    if(i%4===0&&i>0)type=6+(i/4-1)%(shells.length-6);
     return [x,phone?y:y+.046,r,style||type];
   }
   function frame(now){
@@ -726,8 +796,8 @@ function fireShow(canvas,night,sound){
   return {
     get auto(){return enabled},
     toggle(){enabled=!enabled;if(enabled)next=t;return enabled},
-    select(i){style=i;shoot(.5,.413,.29,style||pick([1,2,3,4,5]));next=t+1.4},
-    tap(x,y){shoot(clamp(x/w,.04,.96),clamp(y/h,.115,.77),rand(.165,.265),style||pick([1,1,2,3,4,5]));next=t+1.2},
+    select(i){style=i;shoot(.5,.413,.29,style||randomShell());next=t+1.4},
+    tap(x,y){shoot(clamp(x/w,.04,.96),clamp(y/h,.115,.77),rand(.165,.265),style||randomShell());next=t+1.2},
     edit(on){editing=on;clear();next=t+.3},
     launch(points){
       // Normalize both axes with one scale, preserving the aspect of the user's drawing.
@@ -831,6 +901,18 @@ function thumbnail(canvas,i){
   canvas.width=canvas.height=144;
   const c=canvas.getContext('2d');
   c.globalCompositeOperation='lighter';
+  if(i>=6){
+    patternStars(i,145,(x,y,color)=>{
+      c.fillStyle=cssColor(color);
+      const palm=i===9;
+      for(let n=1;n<=12;n++){
+        const u=n/12,r=58*(palm?u:.68+.32*u);
+        c.globalAlpha=n===12?.95:(palm?.27:.12)*u*u;
+        c.beginPath();c.arc(72+x*r,72+y*r+(palm?14*u*u:0),n===12?2.25:1.45,0,TAU);c.fill();
+      }
+    });
+    return;
+  }
   for(let j=0;j<82;j++){
     const a=j*2.4,len=30+Math.sin(j*329)*25;
     let rgb=i?shells[i][j%4?1:2]:[GOLD,PINK,TEAL,BLUE,LILAC][j%5];
@@ -1263,12 +1345,13 @@ function displayMessage(message){
   p.textContent=message;collection.replaceChildren(p);
 }
 async function resume(work){
+  const source=work.id?album:$('samples');
   if(strokes.length && !currentId){
     if(!confirm('当前草稿还没保存。要先将它存为作品，再打开所选画作吗？'))return;
     try{await storeWork(snapshot(workId(),defaultName()))}
-    catch{$('albumNote').textContent='无法保存当前草稿，已保留画板内容。';return}
+    catch{source.querySelector('.note').textContent='无法保存当前草稿，已保留画板内容。';return}
   }
-  album.close();
+  source.close();
   restore(work);
   if($('editor').hidden)editor(true);
   saveDraft(work.id);
@@ -1279,9 +1362,14 @@ function card(work){
   preview(item.querySelector('canvas'),work);
   item.querySelector('.resume').onclick=()=>resume(work);
   item.querySelector('.replay').onclick=()=>{
-    album.close();editor(false);$('tip').classList.add('seen');
+    (work.id?album:$('samples')).close();editor(false);$('tip').classList.add('seen');
     show.launch(sample(work.strokes));
   };
+  if(!work.id){
+    item.querySelector('.removeWork').remove();
+    item.querySelector('.resume').textContent='改画';
+    return item;
+  }
   item.querySelector('.removeWork').onclick=async()=>{
     if(!confirm('从「我的画作」中删除《'+work.name+'》？'))return;
     try{
@@ -1378,6 +1466,83 @@ $('backupFile').onchange=async e=>{
   }catch{$('albumNote').textContent='导入失败，请检查剩余存储空间。'}
 };
 loadDraft();
+</script>
+<script>'use strict';
+// Each M starts a separate stroke, so details can be undone independently.
+const designs=[
+  ['星月',
+    [IVORY,'M156 41 A109 109 0 1 0 258 185 A92 92 0 0 1 156 41Z'],
+    [ICE,'M201 61 Q205 102 237 105 Q205 109 201 149 Q197 109 165 105 Q197 101 201 61Z'],
+    [PURE_WHITE,'M99 108M248 59M111 208','star',1.2]],
+  ['蝶舞',
+    [LILAC,'M150 154 C133 95 28 16 39 93 Q43 150 95 159 C40 181 83 267 120 233 Q143 210 150 154Z M150 154 C167 95 272 16 261 93 Q257 150 205 159 C260 181 217 267 180 233 Q157 210 150 154Z'],
+    [PINK,'M133 151 Q88 143 68 99 Q100 111 133 151 M167 151 Q212 143 232 99 Q200 111 167 151 M127 173 L102 208 M173 173 L198 208'],
+    [WHITE,'M134 107 Q150 111 150 146 Q150 111 166 107 M150 142 L150 188']],
+  ['星环',
+    [ICE,'M87 194 A77 77 0 1 1 226 135 M227 145 A77 77 0 0 1 94 203'],
+    [IVORY,'M74 159 A132 26 -23 1 0 210 102'],
+    [PURE_WHITE,'M56 80M248 62M229 224','star',1.45]],
+  ['小猫',
+    [WHITE,'M63 127 Q43 35 76 63 L112 93 Q150 84 188 93 L224 63 Q257 35 237 127 C278 197 227 237 150 237 C73 237 22 197 63 127Z'],
+    [IVORY,'M96 159 Q106 139 116 159 M184 159 Q194 139 204 159 M129 173 Q141 190 150 172 Q159 190 171 173'],
+    [PINK,'M142 166 L158 166 L150 173Z M79 176 L31 168 M80 188 L35 197 M221 176 L269 168 M220 188 L265 197']],
+  ['幸运草',
+    [TEAL,'M150 142 C24 65 138 2 150 62 C162 2 276 65 150 142Z M150 142 C227 16 290 130 230 142 C290 154 227 268 150 142Z'],
+    [palette[5][1],'M150 142 C276 219 162 282 150 222 C138 282 24 219 150 142Z M150 142 C73 268 10 154 70 142 C10 130 73 16 150 142Z'],
+    [IVORY,'M150 142 Q184 170 136 271 M150 142 L150 94 M150 142 L198 142 M150 142 L102 142 M150 142 L150 190']],
+  ['纸飞机',
+    [ICE,'M37 139 L263 53 L196 224 L121 168 L102 213 L101 157Z'],
+    [PURE_WHITE,'M101 157 L263 53 L121 168 M102 213 L148 189'],
+    [GOLD,'M30 255 Q87 260 67 229 C51 208 41 256 92 218','beads',.64]],
+  ['锦鲤',
+    [HONEY,'M37 146 Q123 47 204 145 Q229 96 268 95 Q239 145 268 194 Q229 197 204 158 Q120 249 37 146Z'],
+    [IVORY,'M88 111 Q124 146 88 182 M103 105 Q138 43 179 124 M112 192 Q151 238 171 183 M125 144 Q190 125 144 160Z'],
+    [WHITE,'M71 141','beads',1.34],
+    [ICE,'M29 109 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0 M57 75 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0']],
+  ['礼物',
+    [ROSE,'M49 106 H251 V141 H49Z M63 141 V248 H237 V141'],
+    [IVORY,'M150 106 C26 109 102 -13 150 106Z M150 106 C274 109 198 -13 150 106Z M134 106 V248 M166 106 V248'],
+    [WHITE,'M55 67 M239 52 M261 210','star',1.32]],
+  ['相依',
+    [ROSE,'M116 110 C54 29 7 125 50 169 L116 233 L182 169 C225 125 178 29 116 110Z'],
+    [PINK,'M195 85 C151 26 104 90 141 132 L195 182 L249 132 C286 90 239 26 195 85Z'],
+    [IVORY,'M68 50 M222 218 M179 239','star',1.4]],
+  ['初雪',
+    ...Array.from({length:6},(_,i)=>{
+      const angle=i*TAU/6;
+      const point=(x,y)=>(150+x*Math.cos(angle)-y*Math.sin(angle))+' '+(150+x*Math.sin(angle)+y*Math.cos(angle));
+      return [i%2?ICE:PURE_WHITE,'M150 150 L'+point(0,117)+' M'+point(-28,101)+' L'+point(0,75)+' L'+point(28,101)+' M'+point(-23,62)+' L'+point(0,40)+' L'+point(23,62)];
+    })]
+];
+function buildDesign([name,...lines]){
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  const strokes=[];
+  for(const [color,d,type='light',size=1.25] of lines){
+    for(const part of d.split('M').slice(1)){
+      path.setAttribute('d','M'+part);
+      const stroke=newStroke(type,color,size);
+      const length=path.getTotalLength(),steps=Math.ceil(length);
+      for(let i=0;i<=steps;i++){
+        const p=path.getPointAtLength(steps?length*i/steps:0);
+        extend(stroke,p.x,p.y);
+      }
+      strokes.push({color,type,size,marks:stroke.marks});
+    }
+  }
+  return {id:null,name,base:{width:300,height:300},strokes};
+}
+const sampleHint=$('samplesNote').textContent;
+function openSamples(){
+  dialog.close();album.close();
+  const grid=$('sampleGrid');
+  if(!grid.childElementCount)grid.append(...designs.map(design=>card(buildDesign(design))));
+  $('samplesNote').textContent=sampleHint;
+  $('samples').showModal();
+  grid.scrollTop=0;
+}
+$('seeSamples').onclick=openSamples;
+$('albumSamples').onclick=openSamples;
+$('dismissSamples').onclick=()=>$('samples').close();
 </script>
 </body>
 </html>
