@@ -171,7 +171,13 @@ main:has(.sheet[open]) #toast{visibility:hidden}
 #importImage svg{width:18px;height:18px}
 .trying #home,.trying .tools{display:none}
 #imageDialog{width:min(92%,422px)}
-#changeImage{margin-left:auto;height:38px;padding:0 12px;color:#c1c4d0}
+#chooseSubject,#changeImage{height:38px;padding:0 7px;color:#c1c4d0}
+#chooseSubject{margin-left:auto;color:#f4eee6}
+@media(max-width:367px){
+  #imageDialog h2{font-size:16px}
+  #chooseSubject,#changeImage{padding:0 4px;font-size:13px}
+  #imageModes button{font-size:13px;padding:0 3px}
+}
 #imageDialog .round{width:36px;height:36px}
 #imagePreview{display:block;width:100%;height:clamp(154px,39vh,360px);height:clamp(154px,39dvh,360px);border-radius:15px;margin:12px 0;background:#040509}
 #imageModes{display:flex;background:#ffffff09;border-radius:24px;padding:3px}
@@ -199,6 +205,16 @@ main:has(.sheet[open]) #toast{visibility:hidden}
   #imagePreview{grid-row:1/6;grid-column:1;height:68vh;margin:0}
   #imageDialog .note,#detailControl{margin:0}
 }
+
+#imageModes button{transition:none}
+#imageDialog:not(.selecting) #selectionActions,
+#imageDialog.selecting :is(#imageModes,#detailControl,#pictureActions,#changeImage){display:none}
+#imageDialog.selecting #imagePreview{touch-action:none;cursor:crosshair;height:clamp(194px,49vh,430px)}
+#imageDialog.selecting #imageNote{min-height:2.8em;margin:4px 0 10px}
+@media(max-height:540px) and (min-width:541px){
+  #imageDialog.selecting #imagePreview{grid-row:1/4;height:68vh}
+}
+
 </style>
 <!--
 Copyright 2018 The Ma Shan Zheng Project Authors (https://github.com/googlefonts/mashanzheng)
@@ -361,15 +377,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </div>
 </section>
 <dialog id="imageDialog" class="sheet" aria-labelledby="imageTitle">
-<div class="albumHead"><h2 id="imageTitle">图片烟花</h2><button id="changeImage">换一张</button><button class="round" id="cancelImage" aria-label="关闭图片预览"><svg><use href="#close"/></svg></button></div>
+<div class="albumHead"><h2 id="imageTitle">图片烟花</h2><button id="chooseSubject" disabled>圈选主体</button><button id="changeImage">换一张</button><button class="round" id="cancelImage" aria-label="关闭图片预览"><svg><use href="#close"/></svg></button></div>
 <canvas id="imagePreview" aria-label="图片烟花预览"></canvas>
 <div id="imageModes" role="group" aria-label="提取方式">
-<button id="imageColor" aria-pressed="true">原色星点</button>
+<button id="imageFocus" aria-pressed="false">突出主体</button>
+<button id="imageColor" aria-pressed="true">原色</button>
 <button id="imageOutline" aria-pressed="false"><i></i>纯轮廓</button>
 </div>
 <label id="detailControl">细节<input type="range" id="imageDetail" min="0" max="100" value="55"><output for="imageDetail" id="detailValue">55</output></label>
 <p class="note" id="imageNote" role="status">图片仅在本机处理，试放不会替换画板内容。</p>
-<div class="actions"><button id="useImage">放入画板</button><button class="primary" id="fireImage"><svg><use href="#spark"/></svg>试放</button></div>
+<div class="actions" id="selectionActions"><button id="autoSubject">恢复自动</button><button id="applySubject" class="primary">确认圈选</button></div>
+<div class="actions" id="pictureActions"><button id="useImage">放入画板</button><button class="primary" id="fireImage"><svg><use href="#spark"/></svg>试放</button></div>
 </dialog>
 <dialog id="choices" aria-label="烟花样式">
 <div id="options"></div>
@@ -1617,6 +1635,146 @@ $('albumSamples').onclick=openSamples;
 $('dismissSamples').onclick=()=>$('samples').close();
 </script>
 <script>'use strict';
+// Average over a small neighbourhood in two passes. This lets a long silhouette
+// outrank isolated specks even if the individual specks have higher contrast.
+function localMean(values,w,h,r){
+  const tmp=new Float32Array(w*h),out=new Float32Array(w*h);
+  for(let y=0;y<h;y++){
+    let sum=0;
+    for(let x=-r;x<w;x++){
+      if(x+r<w)sum+=values[y*w+x+r];
+      if(x>r)sum-=values[y*w+x-r-1];
+      if(x>=0)tmp[y*w+x]=sum/(Math.min(w-1,x+r)-Math.max(0,x-r)+1);
+    }
+  }
+  for(let x=0;x<w;x++){
+    let sum=0;
+    for(let y=-r;y<h;y++){
+      if(y+r<h)sum+=tmp[(y+r)*w+x];
+      if(y>r)sum-=tmp[(y-r-1)*w+x];
+      if(y>=0)out[y*w+x]=sum/(Math.min(h-1,y+r)-Math.max(0,y-r)+1);
+    }
+  }
+  return out;
+}
+// Estimate which colors recur on the perimeter. Ignore rare border pixels so
+// a subject touching one edge can still stand out from a textured background.
+function foreground(data){
+  const {w,h,pixels}=data,n=w*h;
+  const bins=new Uint16Array(n),hist=new Uint32Array(4096);
+  const border=Math.max(1,Math.round(Math.min(w,h)*.045));
+  let count=0;
+  for(let i=0;i<n;i++){
+    const j=i*4,x=i%w,y=Math.floor(i/w);
+    const bin=bins[i]=(pixels[j]>>4)*256+(pixels[j+1]>>4)*16+(pixels[j+2]>>4);
+    if(x<border||x>=w-border||y<border||y>=h-border){hist[bin]++;count++}
+  }
+  const background=[];
+  for(let i=0;i<hist.length;i++)if(hist[i]>=count*.003)background.push(i);
+  if(!background.length)return null;
+  const distance=new Float32Array(hist.length).fill(-1),contrast=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    const k=bins[i];
+    if(distance[k]===-1){
+      let d=50;
+      for(const b of background){
+        d=Math.min(d,((k>>8)-(b>>8))**2+(((k>>4)&15)-((b>>4)&15))**2+((k&15)-(b&15))**2);
+        if(!d)break;
+      }
+      distance[k]=clamp((Math.sqrt(d)-.75)/3.8);
+    }
+    contrast[i]=distance[k];
+  }
+  const strength=localMean(contrast,w,h,4);
+  const labels=new Int32Array(n),queue=new Int32Array(n);
+  let winner=0,best=0,label=0;
+  for(let first=0;first<n;first++){
+    if(labels[first]||strength[first]<.48)continue;
+    let size=1,sum=0;
+    queue[0]=first;labels[first]=++label;
+    for(let j=0;j<size;j++){
+      const i=queue[j],x=i%w,y=Math.floor(i/w);
+      sum+=strength[i]*(1-.9*((x/w-.5)**2+(y/h-.5)**2));
+      for(const k of [i-1,i+1,i-w,i+w]){
+        if(k<0||k>=n||labels[k]||strength[k]<.48||Math.abs(k%w-x)>1)continue;
+        labels[k]=label;queue[size++]=k;
+      }
+    }
+    if(sum>best){winner=label;best=sum}
+  }
+  // A landscape or group may have no single distinct subject. Don't zoom
+  // into a small bright speck or a narrow strip across a panoramic picture.
+  if(best<n*.035||best>n*.69)return null;
+  const region=new Uint8Array(n);
+  let l=w,r=0,t=h,b=0;
+  for(let i=0;i<n;i++)if(labels[i]===winner){
+    const x=i%w,y=Math.floor(i/w);
+    l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+    region[i]=1;
+  }
+  if((r-l>w*.92&&b-t<h*.52)||(b-t>h*.92&&r-l<w*.3))return null;
+  // Close small gaps so eyes, lettering and other interior details survive.
+  const near=localMean(region,w,h,9);
+  for(let i=0;i<n;i++)region[i]=near[i]>.06?1:0;
+  const closed=localMean(region,w,h,7);
+  for(let i=0;i<n;i++){
+    const interior=closed[i]>.96;
+    const boundary=(labels[i]===winner||closed[i]>.61)&&contrast[i]>.44;
+    region[i]=interior||boundary?1:0;
+  }
+  return region;
+}
+// Use the dominant hue of the selected region, a soft tint and warm white.
+// Store the resulting RGB on each mark so saved works replay unchanged.
+function subjectPalette({pixels},mask){
+  const votes=new Float32Array(12);
+  for(let i=0;i<mask.length;i++){
+    if(!mask[i])continue;
+    const j=4*i,r=pixels[j],g=pixels[j+1],b=pixels[j+2];
+    const chroma=Math.max(r,g,b)-Math.min(r,g,b);
+    if(chroma<30)continue;
+    const angle=Math.atan2(1.732*(g-b),2*r-g-b);
+    const k=(Math.round(angle*12/TAU)+12)%12;
+    votes[k]+=chroma;
+  }
+  const hues=[0xff604d,0xff9b4d,0xffc861,0xb9e56c,0x66df91,0x52dec2,0x64dbed,0x69acff,0x9095ff,0xb98aff,0xf48fdd,0xff7797];
+  const top=Math.max(...votes);
+  const main=top?hues[votes.indexOf(top)]:0xffbe73;
+  return [main,packColor(unpackColor(main).map(v=>v*.59+.41)),0xffefd7];
+}
+function focusPicture(data){
+  const {w,h,pixels,visible,edges,candidates,simple}=data;
+  const region=data.manual?visible:(!simple&&foreground(data));
+  const mask=region?visible.map((v,i)=>v&&region[i]):visible;
+  const colors=subjectPalette(data,mask);
+  const strength=new Float32Array(w*h),order=[];
+  const area=mask.reduce((sum,v)=>sum+v,0);
+  if(simple&&!data.busy)return {...data,colors,area,localized:!!region};
+  const channels=[0,1,2].map(c=>localMean(visible.map((_,i)=>pixels[4*i+c]),w,h,2));
+  const texture=localMean(edges.map(e=>e>42?1:0),w,h,6);
+  for(const i of candidates){
+    if(!mask[i])continue;
+    const x=i%w,y=Math.floor(i/w);
+    const left=i-Math.min(x,3),right=i+Math.min(w-x-1,3);
+    const up=i-w*Math.min(y,3),down=i+w*Math.min(h-y-1,3);
+    let broad=0;
+    for(const c of channels)broad=Math.max(broad,Math.abs(c[left]-c[right]),Math.abs(c[up]-c[down]));
+    const weight=region||simple?1:1-.86*((x/w-.5)**2+(y/h-.5)**2);
+    // Prefer coherent edges. Dense texture has many strong, very short edges.
+    strength[i]=weight*(.35*edges[i]+.65*broad)/(1+1.65*texture[i]);
+    order.push(i);
+  }
+  order.sort((a,b)=>strength[b]-strength[a]);
+  return {...data,visible:mask,edges:strength,candidates:order,colors,area,localized:!!region};
+}
+function subjectColor(data,i){
+  const {pixels:p,colors}=data,j=i*4;
+  const hi=Math.max(p[j],p[j+1],p[j+2]),lo=Math.min(p[j],p[j+1],p[j+2]);
+  if(hi<48||hi-lo<24)return colors[2];
+  return lo/hi>.5?colors[1]:colors[0];
+}
+</script>
+<script>'use strict';
 // Store a picture as one undoable stroke. Each mark holds x, y, radius and packed RGB.
 // The browser discards the source after reading a small, aspect-preserving raster.
 const unpackColor=rgb=>[(rgb>>16)/255,((rgb>>8)&255)/255,(rgb&255)/255];
@@ -1678,7 +1836,9 @@ function readPicture(image){
     if(score>=10)candidates.push(i);
   }
   candidates.sort((a,b)=>edges[b]-edges[a]);
-  return {w,h,pixels,visible,edges,candidates};
+  const simple=paper||rim.filter(i=>pixels[4*i+3]<48).length>rim.length*.35;
+  const busy=candidates.length>w*h*.18;
+  return {w,h,pixels,visible,edges,candidates,simple,busy,surface};
 }
 // Quantize hue to keep the Canvas fallback's sprite cache small. Very dark
 // outlines need a light core to remain legible against the night sky.
@@ -1693,9 +1853,12 @@ function pictureColor(data,i,edge){
 }
 function pictureWork(data,detail,outline){
   const {w,h,visible,edges,candidates,pixels}=data;
-  const threshold=10+Math.round(102*(1-detail)**2);
+  const focus=!!data.colors;
+  const threshold=focus&&(!data.simple||data.busy)?12+95*(1-detail)**1.65:10+Math.round(102*(1-detail)**2);
   const occupied=new Uint8Array(w*h),lines=[];
-  const radius=3.7-detail*2.1,reach=Math.floor(radius);
+  const spacingScale=data.localized?clamp(Math.sqrt(data.area/(w*h))+.27,.58,1):1;
+  const radius=Math.max(1.6,((focus&&!data.simple?4.2:3.7)-detail*2.1)*spacingScale);
+  const reach=Math.floor(radius);
   const selected=packColor(ink);
   // Select the strongest point locally, then thin in scan order across the
   // whole image. A complex corner cannot consume the remaining point budget.
@@ -1709,19 +1872,31 @@ function pictureWork(data,detail,outline){
         occupied[i+dy*w+dx]=1;
     }
   }
+  // When thousands of edges compete, reserve more points for strong lines
+  // while still sampling secondary contours over the whole frame.
+  if(focus){
+    const cap=Math.round(520+detail*1000);
+    if(lines.length>cap){
+      const top=Math.round(cap*.72),step=(lines.length-top)/(cap-top);
+      for(let j=top;j<cap;j++)lines[j]=lines[Math.floor(top+(j-top)*step)];
+      lines.length=cap;
+    }
+  }
   lines.sort((a,b)=>a-b);
   const marks=[],limit=Math.min(lines.length,Math.round(1450+detail*1150));
   const add=(i,r,c)=>marks.push([i%w+.5,Math.floor(i/w)+.5,r,c]);
   for(let k=0;k<limit;k++){
     const i=lines[Math.round(k*(lines.length-1)/Math.max(1,limit-1))];
     const strength=edges[i]>90?1.14:.95;
-    add(i,outline?1.22:strength,outline?selected:pictureColor(data,i,true));
+    if(focus)add(i,edges[i]>72?1.28:edges[i]>48?1.02:.77,subjectColor(data,i));
+    else add(i,outline?1.22:strength,outline?selected:pictureColor(data,i,true));
   }
   if(!outline&&candidates.length){
     // Seeded offsets keep the fill irregular but stable across previews.
     let seed=73;
     const jitter=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296-.5)*.62;
-    const spacing=Math.max(4,Math.sqrt(w*h/(1100+detail*1100)));
+    const budget=focus?(data.localized?1100:410)*(1+detail):1100+detail*1100;
+    const spacing=Math.max(3.7,spacingScale*Math.sqrt(w*h/budget));
     for(let row=0,y=spacing/2;y<h;y+=spacing,row++){
       for(let x=spacing*(row%2?.75:.25);x<w;x+=spacing){
         const u=clamp(Math.floor(x+spacing*jitter()),0,w-1);
@@ -1731,7 +1906,8 @@ function pictureWork(data,detail,outline){
         const rgb=pictureColor(data,i,false);
         if(!rgb)continue;
         const j=4*i,value=Math.max(pixels[j],pixels[j+1],pixels[j+2]);
-        add(i,.38+Math.round(value/6)/100,rgb);
+        if(focus)add(i,.33+Math.round(value/8)/100,data.colors[0]);
+        else add(i,.38+Math.round(value/6)/100,rgb);
       }
     }
   }
@@ -1742,22 +1918,30 @@ function pictureWork(data,detail,outline){
 }
 const pictureDialog=$('imageDialog'),pictureFile=$('pictureFile');
 const pictureHint=$('imageNote').textContent;
-let raster=null,pictureDraft=null,outlineOnly=false,readId=0;
+let raster=null,pictureDraft=null,mode='color',readId=0;
+let focused=null,selectedArea=null;
 function drawPicturePreview(){
   if(!pictureDialog.open)return;
   const canvas=$('imagePreview'),scale=Math.min(2,devicePixelRatio||1);
   canvas.width=canvas.clientWidth*scale;canvas.height=canvas.clientHeight*scale;
-  if(pictureDraft)preview(canvas,pictureDraft);
+  if(pictureDialog.classList.contains('selecting'))drawSelection(canvas);
+  else if(pictureDraft)preview(canvas,pictureDraft);
 }
 function updatePicture(){
   const detail=Number($('imageDetail').value);
   $('detailValue').value=detail;
-  $('imageColor').setAttribute('aria-pressed',!outlineOnly);
-  $('imageOutline').setAttribute('aria-pressed',outlineOnly);
+  $('imageFocus').setAttribute('aria-pressed',mode==='focus');
+  $('imageColor').setAttribute('aria-pressed',mode==='color');
+  $('imageOutline').setAttribute('aria-pressed',mode==='outline');
   $('imageOutline').querySelector('i').style.background=cssColor(ink);
-  pictureDraft=raster&&pictureWork(raster,detail/100,outlineOnly);
+  const area=selectedArea||raster;
+  if(area&&mode==='focus'&&!focused)focused=focusPicture(area);
+  const source=mode==='focus'?focused:area;
+  pictureDraft=source&&pictureWork(source,detail/100,mode==='outline');
   $('useImage').disabled=$('fireImage').disabled=!pictureDraft;
-  $('imageNote').textContent=pictureDraft?pictureHint:'没有识别到清晰轮廓，请调高细节或换一张图片。';
+  const hint=selectedArea?'已圈选主体。点「重新圈选」可修改或恢复自动。':
+    mode==='focus'?'想突出其他部分？点「圈选主体」在原图上画圈。':pictureHint;
+  $('imageNote').textContent=pictureDraft?hint:'没有识别到清晰轮廓，请调高细节或换一张图片。';
   drawPicturePreview();
 }
 function choosePicture(){pictureFile.click()}
@@ -1767,11 +1951,12 @@ pictureFile.onchange=async()=>{
   const file=pictureFile.files[0];
   pictureFile.value='';
   if(!file)return;
-  const token=++readId;
+  resetPicture();
+  const token=readId;
   if(!pictureDialog.open)pictureDialog.showModal();
   $('imageNote').textContent='正在提取轮廓…';
   $('fireImage').disabled=$('useImage').disabled=true;
-  raster=null;pictureDraft=null;drawPicturePreview();
+  drawPicturePreview();
   const url=URL.createObjectURL(file);
   try{
     if(file.type==='image/svg+xml'||/\.svgz?$/i.test(file.name))throw Error();
@@ -1780,18 +1965,33 @@ pictureFile.onchange=async()=>{
     await image.decode();
     if(token!==readId||!pictureDialog.open)return;
     raster=readPicture(image);
-    outlineOnly=false;
+    $('chooseSubject').disabled=false;
+    mode=raster.simple&&!raster.busy?'color':'focus';
     $('imageDetail').value=55;
     updatePicture();
   }catch{
     if(token===readId)$('imageNote').textContent='图片无法读取，请换一张 JPG、PNG 或 WebP 图片。';
   }finally{URL.revokeObjectURL(url)}
 };
-$('imageColor').onclick=()=>{outlineOnly=false;updatePicture()};
-$('imageOutline').onclick=()=>{outlineOnly=true;updatePicture()};
+$('imageFocus').onclick=()=>{mode='focus';updatePicture()};
+$('imageColor').onclick=()=>{mode='color';updatePicture()};
+$('imageOutline').onclick=()=>{mode='outline';updatePicture()};
 $('imageDetail').oninput=updatePicture;
 $('cancelImage').onclick=()=>pictureDialog.close();
-$('useImage').onclick=()=>resume(pictureDraft,pictureDialog);
+$('useImage').onclick=()=>{
+  // Fit a small or off-centre subject to the board with room for handwriting.
+  if(!selectedArea&&!(mode==='focus'&&focused.localized))return resume(pictureDraft,pictureDialog);
+  const stroke=pictureDraft.strokes[0],marks=stroke.marks;
+  let left=Infinity,right=0,top=Infinity,bottom=0;
+  for(const [x,y,r] of marks){
+    left=Math.min(left,x-r);right=Math.max(right,x+r);
+    top=Math.min(top,y-r);bottom=Math.max(bottom,y+r);
+  }
+  const pad=Math.max(8,Math.max(right-left,bottom-top)*.08);
+  const base={width:right-left+2*pad,height:bottom-top+2*pad};
+  const centered=marks.map(([x,y,r,c])=>[x-left+pad,y-top+pad,r,c]);
+  resume({id:null,base,strokes:[{...stroke,marks:centered}]},pictureDialog);
+};
 $('fireImage').onclick=()=>{
   const points=sample(pictureDraft.strokes);
   scene.classList.add('trying');
@@ -1811,10 +2011,105 @@ pictureDialog.onclose=()=>{
   if($('trialTools').hidden&&!pictureDialog.open)resetPicture();
 };
 function resetPicture(){
-  readId++;raster=null;pictureDraft=null;
+  readId++;raster=null;pictureDraft=null;focused=null;selectedArea=null;
+  $('chooseSubject').disabled=true;
+  leaveSelection();
   $('imagePreview').width=1;
 }
 window.addEventListener('resize',drawPicturePreview);
+</script>
+<script>'use strict';
+// Store the freehand selection in source pixels. Rotating the phone only
+// changes the display transform, never the selected area or the work.
+const selectionCanvas=$('imagePreview');
+let loop=[],outlinePath=null,activeFinger=null,placement;
+function leaveSelection(){
+  pictureDialog.classList.remove('selecting');
+  $('chooseSubject').textContent=selectedArea?'重新圈选':'圈选主体';
+  loop=[];outlinePath=null;activeFinger=null;
+}
+function drawSelection(canvas){
+  const {w,h,surface}=raster,ctx=canvas.getContext('2d');
+  const scale=.92*Math.min(canvas.width/w,canvas.height/h);
+  const x=(canvas.width-w*scale)/2,y=(canvas.height-h*scale)/2;
+  placement={x,y,scale};
+  ctx.save();ctx.setTransform(scale,0,0,scale,x,y);
+  ctx.fillStyle='#3c3d42';ctx.fillRect(0,0,w,h);
+  ctx.drawImage(surface,0,0);
+  if(loop.length){
+    const line=new Path2D();
+    line.moveTo(...loop[0]);
+    for(let i=1;i<loop.length;i++)line.lineTo(...loop[i]);
+    outlinePath=line;
+    if(loop.length>=3){
+      const shade=new Path2D(line);shade.rect(0,0,w,h);
+      ctx.fillStyle='#030511ab';ctx.fill(shade,'evenodd');
+      line.closePath();
+    }
+    const px=canvas.width/canvas.clientWidth/scale;
+    ctx.strokeStyle='#0008';ctx.lineWidth=3*px;ctx.stroke(line);
+    ctx.strokeStyle='white';ctx.lineWidth=1.7*px;ctx.stroke(line);
+  }
+  ctx.restore();
+}
+onTool($('chooseSubject'),()=>{
+  if(!raster)return;
+  if(pictureDialog.classList.contains('selecting')){
+    leaveSelection();updatePicture();return;
+  }
+  pictureDialog.classList.add('selecting');
+  $('chooseSubject').textContent='取消';
+  $('imageNote').textContent='沿主体外侧画一圈，松手自动闭合。再画一次可重选。';
+  $('applySubject').disabled=true;
+  drawPicturePreview();
+});
+function addVertex(event){
+  const {x,y,scale}=placement,rect=selectionCanvas.getBoundingClientRect();
+  const u=clamp(((event.clientX-rect.left)*selectionCanvas.width/rect.width-x)/scale,0,raster.w);
+  const v=clamp(((event.clientY-rect.top)*selectionCanvas.height/rect.height-y)/scale,0,raster.h);
+  const last=loop[loop.length-1];
+  if(last&&Math.hypot(u-last[0],v-last[1])<1)return;
+  loop.push([u,v]);
+}
+selectionCanvas.onpointerdown=e=>{
+  if(!pictureDialog.classList.contains('selecting')||activeFinger!==null||e.button!==0)return;
+  activeFinger=e.pointerId;selectionCanvas.setPointerCapture(activeFinger);
+  loop=[];$('applySubject').disabled=true;
+  addVertex(e);drawSelection(selectionCanvas);
+};
+selectionCanvas.onpointermove=e=>{
+  if(e.pointerId!==activeFinger)return;
+  const points=e.getCoalescedEvents?.();
+  for(const p of points?.length?points:[e])addVertex(p);
+  drawSelection(selectionCanvas);
+};
+selectionCanvas.onpointerup=selectionCanvas.onpointercancel=e=>{
+  if(e.pointerId!==activeFinger)return;
+  activeFinger=null;
+  if(e.type==='pointercancel')loop=[];
+  else addVertex(e);
+  $('applySubject').disabled=loop.length<3;
+  $('imageNote').textContent=loop.length>=3?'确认后只保留圈内的部分。再画一次可重选。':'用手指沿主体外侧画一圈。';
+  drawSelection(selectionCanvas);
+};
+function setArea(area){
+  selectedArea=area;focused=null;mode='focus';
+  leaveSelection();updatePicture();
+}
+onTool($('autoSubject'),()=>setArea(null));
+onTool($('applySubject'),()=>{
+  const {w,h,visible,candidates}=raster;
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d');
+  ctx.fill(outlinePath,'evenodd');
+  const pixels=ctx.getImageData(0,0,w,h).data;
+  const mask=visible.map((v,i)=>v&&pixels[i*4+3]>127?1:0);
+  const kept=candidates.filter(i=>mask[i]);
+  if(kept.length<3){
+    $('imageNote').textContent='圈内没有清晰的线条，请再圈大一些。';return;
+  }
+  setArea({...raster,visible:mask,candidates:kept,manual:true});
+});
 </script>
 </body>
 </html>
