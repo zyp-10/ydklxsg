@@ -154,14 +154,7 @@ main:has(.sheet[open]) #toast{visibility:hidden}
 .worksGrid .replay{background:#ffffff19;color:#fff}
 #album>.actions{margin-top:14px}
 #album>.actions button{color:#c7c9d5;background:none;border-color:transparent;height:36px}
-@media(max-width:420px){
-  #weight{gap:7px}
-  #weight i{width:20px}
-  #size{width:clamp(58px,calc(100vw - 260px),124px)}
-  #workTools button.round{width:38px}
-  #save{min-width:50px;margin-right:0}
-  .worksGrid{gap:8px}
-}
+@media(max-width:420px){.worksGrid{gap:8px}}
 @media(max-width:350px){.sheet{padding:12px}}
 @media(max-height:540px){
   #savePreview{display:none}
@@ -171,6 +164,40 @@ main:has(.sheet[open]) #toast{visibility:hidden}
   #album>.actions{margin-top:4px}
   .library .note{margin:0 0 5px}
   #workTools button.round{height:36px}
+}
+
+/* Image import stays in the drawing toolbar. */
+#importImage{font-size:14px;min-width:0;gap:5px;padding:0 10px;height:42px;margin-right:4px}
+#importImage svg{width:18px;height:18px}
+.trying #home,.trying .tools{display:none}
+#imageDialog{width:min(92%,422px)}
+#changeImage{margin-left:auto;height:38px;padding:0 12px;color:#c1c4d0}
+#imageDialog .round{width:36px;height:36px}
+#imagePreview{display:block;width:100%;height:clamp(154px,39vh,360px);height:clamp(154px,39dvh,360px);border-radius:15px;margin:12px 0;background:#040509}
+#imageModes{display:flex;background:#ffffff09;border-radius:24px;padding:3px}
+#imageModes button{height:36px;flex:1;color:#acafbb;gap:6px}
+#imageModes button[aria-pressed=true]{background:#ffffff15;color:white}
+#imageOutline i{width:9px;height:9px;border-radius:50%}
+#detailControl{display:flex;align-items:center;gap:13px;height:46px;margin-top:6px;font-size:14px}
+#imageDetail{flex:1;min-width:0;height:40px;touch-action:none;accent-color:#e7e8ef}
+#detailValue{width:26px;color:#bfc1ca;font-size:13px;font-variant-numeric:tabular-nums}
+#imageNote{margin:0 0 14px}
+@media(max-width:510px){
+  #weight{gap:6px}
+  #size{width:clamp(56px,calc(100vw - 312px),134px)}
+  #weight i{width:18px}
+  #importImage{padding:0 6px;margin-right:2px;gap:4px}
+  #workTools button.round{width:38px}
+  #save{min-width:50px;margin-right:0}
+}
+@media(max-width:368px){
+  #importImage svg,#weight i{display:none}
+  #size{width:calc(100vw - 254px)}
+}
+@media(max-height:540px) and (min-width:541px){
+  #imageDialog[open]{display:grid;grid-template-columns:1fr 1.12fr;align-items:center;gap:4px 16px;width:min(94%,700px);max-height:96dvh;padding:10px 14px}
+  #imagePreview{grid-row:1/6;grid-column:1;height:68vh;margin:0}
+  #imageDialog .note,#detailControl{margin:0}
 }
 </style>
 <!--
@@ -305,6 +332,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <button id="auto" aria-pressed="true" aria-label="暂停自动燃放"><svg><use href="#pause"/></svg><span>自动燃放</span></button>
 </nav>
 </div>
+<nav class="dock" id="trialTools" hidden aria-label="图片试放">
+<button id="adjustImage" class="primary"><svg><use href="#undo-icon"/></svg>返回调整</button>
+<button id="finishTrial">完成</button>
+</nav>
 <section id="editor" hidden aria-label="绘制烟花">
 <label id="weight">粗细<input id="size" aria-label="画笔粗细" type="range" min="50" max="220" step="5" value="100"><i aria-hidden="true"></i></label>
 <div id="board">
@@ -322,11 +353,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </nav>
 </div>
 <div id="workTools">
+<button id="importImage" aria-label="导入图片" title="导入图片"><svg aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 5 5 3-3 5 5"/><circle cx="15.7" cy="8.6" r="1.1"/></svg>导入</button>
+<input type="file" id="pictureFile" accept="image/*" hidden>
 <button id="save" aria-haspopup="dialog" disabled>保存</button>
 <button class="round" id="browse" aria-haspopup="dialog" aria-label="我的画作" title="我的画作"><svg><use href="#album-icon"/></svg></button>
 <button id="cancel" class="round" aria-label="退出绘画"><svg><use href="#close"/></svg></button>
 </div>
 </section>
+<dialog id="imageDialog" class="sheet" aria-labelledby="imageTitle">
+<div class="albumHead"><h2 id="imageTitle">图片烟花</h2><button id="changeImage">换一张</button><button class="round" id="cancelImage" aria-label="关闭图片预览"><svg><use href="#close"/></svg></button></div>
+<canvas id="imagePreview" aria-label="图片烟花预览"></canvas>
+<div id="imageModes" role="group" aria-label="提取方式">
+<button id="imageColor" aria-pressed="true">原色星点</button>
+<button id="imageOutline" aria-pressed="false"><i></i>纯轮廓</button>
+</div>
+<label id="detailControl">细节<input type="range" id="imageDetail" min="0" max="100" value="55"><output for="imageDetail" id="detailValue">55</output></label>
+<p class="note" id="imageNote" role="status">图片仅在本机处理，试放不会替换画板内容。</p>
+<div class="actions"><button id="useImage">放入画板</button><button class="primary" id="fireImage"><svg><use href="#spark"/></svg>试放</button></div>
+</dialog>
 <dialog id="choices" aria-label="烟花样式">
 <div id="options"></div>
 <button id="seeSamples" aria-haspopup="dialog">图案样本<svg aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
@@ -441,6 +485,7 @@ function makeRenderer(canvas){
       let f=m===0?Math.exp(-110*d)+.43*Math.exp(-23*d)+.105*Math.exp(-4.8*d):Math.exp(-(m===1?5:3.2)*d);
       g.addColorStop(i/32,'rgba('+c+','+Math.min(1,f)+')');
     }
+    if(sprites.size>=768)sprites.delete(sprites.keys().next().value);
     b.fillStyle=g;b.fillRect(0,0,64,64);sprites.set(key,s);
     return s;
   }
@@ -570,9 +615,16 @@ function fireShow(canvas,night,sound){
     let count=Math.round((willow?235:165)*quality*clamp(r*unit/182,.62,1.25));
     const phase=rand(0,TAU);
     if(shape){
-      for(let [dx,dy,c,width=1] of shape){
+      for(let [dx,dy,c,width=1,picture] of shape){
         const star=makeStar(dx,dy,c,rand(2.05,2.82),rand(.78,1.25),rand(4.5,5.4));
         star.width=width;
+        if(picture){
+          star.picture=true;
+          star.gain=width<.85?.52:1.08;
+          star.k=5;
+          stars.push(star);
+          continue;
+        }
         const luminance=.213*c[0]+.715*c[1]+.072*c[2];
         // The hottest points tend toward pearl, while the halo stays in the ink's hue.
         const previous=stars[stars.length-1];
@@ -691,12 +743,23 @@ function fireShow(canvas,night,sound){
         p+=Math.max(0,a-1.18)**2*.035;
       }
       const x=X+dx*p+drift*a, y=Y+dy*p+R*fall*a*a;
+      // Keep fine edges still during the hold, with space between the fainter fill sparks.
+      if(s.picture){
+        const radius=s.width*factor;
+        dot(x,y,13*radius,s.c,brightness*.29,1);
+        dot(x,y,4.1*radius,s.c,brightness,2);
+        if(s.width>=.85&&s.seed%3<1){
+          const glow=motion?.25:.64*Math.max(0,Math.sin(s.seed+time*3))**4;
+          dot(x,y,2.5*radius,WHITE,glow*brightness,2);
+        }
+        if(a>.55||s.width<.85||s.seed%4>1)continue;
+      }
       const tail=shape?.55:outline?.29:b.type===9?.95:b.willow?.91:.65;
       let len=Math.min(a,tail*(.8+s.b*.2)),end=Math.max(0,a-len);
       let extent=p-drag(end,s.k);
       // Gravity still lengthens the trail after radial expansion has slowed.
       const drop=R*fall*(a*a-end*end);
-      let n=Math.floor(clamp((extent*R+drop+12)*quality/(shape?4:2.25),3,72));
+      let n=Math.floor(clamp((extent*R+drop+12)*quality/(shape?4:2.25),3,s.picture?12:72));
       const trail=shape?s.c:b.willow?(s.c===IVORY?GOLD:HONEY):s.c;
       let pulse=Math.sin(s.seed*24+time*16);
       for(let j=1;j<=n;j++){
@@ -715,6 +778,7 @@ function fireShow(canvas,night,sound){
         }
       }
       if(brightness>0){
+        if(s.picture)continue;
         if(shape){
           paintInk(s,x,y,time,a,brightness,factor);
           continue;
@@ -805,7 +869,7 @@ function fireShow(canvas,night,sound){
       for(let [x,y] of points){ax=Math.min(ax,x);bx=Math.max(bx,x);ay=Math.min(ay,y);by=Math.max(by,y)}
       let scale=Math.min(.78*w/Math.max(bx-ax,1),.466*h/Math.max(by-ay,1),4);
       let r=Math.max(.14,Math.max(bx-ax,by-ay)*.5*scale/unit);
-      let shape=points.map(([x,y,c,width])=>[(x-(ax+bx)/2)*scale/(unit*r),(y-(ay+by)/2)*scale/(unit*r),c,width]);
+      let shape=points.map(([x,y,c,width,picture])=>[(x-(ax+bx)/2)*scale/(unit*r),(y-(ay+by)/2)*scale/(unit*r),c,width,picture]);
       if(points.length===1){
         const [, ,c,width]=points[0];
         shape=Array.from({length:100},(_,i)=>[Math.cos(i*2.4)*.39,Math.sin(i*2.4)*.39,c]);
@@ -976,7 +1040,7 @@ for(const [name,color] of palette){
 function refresh(){
   const empty=strokes.length===0;
   $('guide').hidden=!empty;
-  $('browse').disabled=pointer!==null;
+  $('browse').disabled=$('importImage').disabled=pointer!==null;
   for(let id of ['launch','undo','clear','save'])$(id).disabled=empty||pointer!==null;
 }
 // Place brush marks at fixed distances. Store the exact marks so that undo,
@@ -1049,6 +1113,7 @@ function extend(s,x,y,heading=0){
   s.next-=len;s.last=[x,y];
 }
 function trace(s,start=0,ctx=pen){
+  if(s.type==='image')return tracePicture(ctx,s);
   if(start>=s.marks.length)return;
   ctx.fillStyle=ctx.shadowColor=cssColor(s.color);
   ctx.shadowBlur=ctx===pen||ctx===wet?6:2;
@@ -1220,9 +1285,13 @@ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
 };
 function sample(drawing=strokes){
   // Keep the particle budget proportional across strokes, including tiny accents.
-  const total=drawing.reduce((n,s)=>n+s.marks.length,0);
+  const total=drawing.reduce((n,s)=>n+(s.type==='image'?0:s.marks.length),0);
   const out=[];
   for(const s of drawing){
+    if(s.type==='image'){
+      for(const [x,y,r,rgb] of s.marks)out.push([x,y,unpackColor(rgb),r,true]);
+      continue;
+    }
     const n=s.marks.length,count=Math.ceil(n*Math.min(1,1450/total));
     for(let i=0;i<count;i++){
       const index=count===1?0:Math.round(i*(n-1)/(count-1));
@@ -1237,7 +1306,8 @@ onTool($('launch'),()=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!document.querySelector('dialog[open]')){
-    if(!$('editor').hidden)editor(false);
+    if(!$('trialTools').hidden)endTrial(true);
+    else if(!$('editor').hidden)editor(false);
     else immersive(false);
   }
 });
@@ -1344,8 +1414,7 @@ function displayMessage(message){
   const p=document.createElement('p');
   p.textContent=message;collection.replaceChildren(p);
 }
-async function resume(work){
-  const source=work.id?album:$('samples');
+async function resume(work,source=work.id?album:$('samples')){
   if(strokes.length && !currentId){
     if(!confirm('当前草稿还没保存。要先将它存为作品，再打开所选画作吗？'))return;
     try{await storeWork(snapshot(workId(),defaultName()))}
@@ -1421,10 +1490,13 @@ function unpack(text){
        typeof name!=='string'||!name.length||name.length>32||!Number.isSafeInteger(created)||
        !validSize(base.width)||!validSize(base.height)||!Array.isArray(strokes)||!strokes.length)throw Error();
     const clean=strokes.map(({type,size,color,marks})=>{
-      if(!brushes.some(b=>b[0]===type)||!validSize(size)||!Array.isArray(color)||color.length!==3||
+      const picture=type==='image';
+      if((!picture&&!brushes.some(b=>b[0]===type))||!validSize(size)||!Array.isArray(color)||color.length!==3||
          !color.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!Array.isArray(marks)||!marks.length)throw Error();
       for(const m of marks){
-        if(!Array.isArray(m)||m.length!==3||!m.every(v=>Number.isFinite(v)&&Math.abs(v)<100000)||m[2]<=0)throw Error();
+        if(!Array.isArray(m)||m.length!==(picture?4:3)||m[2]<=0||
+           !m.slice(0,3).every(v=>Number.isFinite(v)&&Math.abs(v)<100000))throw Error();
+        if(picture&&(!Number.isInteger(m[3])||m[3]<0||m[3]>0xffffff||m[2]>2))throw Error();
       }
       return {type,size,color,marks};
     });
@@ -1543,6 +1615,206 @@ function openSamples(){
 $('seeSamples').onclick=openSamples;
 $('albumSamples').onclick=openSamples;
 $('dismissSamples').onclick=()=>$('samples').close();
+</script>
+<script>'use strict';
+// Store a picture as one undoable stroke. Each mark holds x, y, radius and packed RGB.
+// The browser discards the source after reading a small, aspect-preserving raster.
+const unpackColor=rgb=>[(rgb>>16)/255,((rgb>>8)&255)/255,(rgb&255)/255];
+const packColor=c=>c.reduce((rgb,v)=>rgb*256+Math.round(255*v),0);
+function tracePicture(ctx,stroke){
+  ctx.save();
+  ctx.shadowBlur=0;
+  for(const [x,y,r,rgb] of stroke.marks){
+    ctx.fillStyle='#'+rgb.toString(16).padStart(6,'0');
+    ctx.globalAlpha=r<.85?.59:1;
+    ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+    if(r>=.85){
+      ctx.globalAlpha=.12;
+      ctx.beginPath();ctx.arc(x,y,r*2.1,0,TAU);ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+function readPicture(image){
+  const surface=document.createElement('canvas');
+  const scale=320/Math.max(image.naturalWidth,image.naturalHeight);
+  const w=surface.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  const h=surface.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=surface.getContext('2d');
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(image,0,0,w,h);
+  const pixels=ctx.getImageData(0,0,w,h).data;
+  // A near-uniform margin is usually paper or a flat backdrop. Transparent
+  // pixels contribute no color, including on PNGs with a black subject.
+  const rim=[];
+  for(let i=0;i<w;i++)rim.push(i,i+w*(h-1));
+  for(let i=1;i<h-1;i++)rim.push(i*w,i*w+w-1);
+  const median=[0,1,2].map(c=>rim.map(i=>pixels[4*i+c]).sort((a,b)=>a-b)[rim.length>>1]);
+  const contrast=(j,r,g,b)=>Math.max(Math.abs(pixels[j]-r),Math.abs(pixels[j+1]-g),Math.abs(pixels[j+2]-b));
+  const paper=rim.filter(i=>pixels[4*i+3]>245&&contrast(4*i,...median)<2).length>rim.length*.74;
+  const transparent=rim.some(i=>pixels[4*i+3]<48);
+  const visible=new Uint8Array(w*h),edges=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){
+    visible[i]=pixels[4*i+3]>48&&(!paper||contrast(4*i,...median)>8);
+  }
+  const candidates=[];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x,j=i*4;
+    if(!visible[i])continue;
+    let score=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(x+dx<0||x+dx>=w||y+dy<0||y+dy>=h){
+        if(transparent||(paper&&contrast(j,...median)>52))score=255;
+        continue;
+      }
+      const k=i+dy*w+dx;
+      if(pixels[k*4+3]<=48){
+        score=255;
+      }else{
+        score=Math.max(score,contrast(k*4,pixels[j],pixels[j+1],pixels[j+2]),Math.abs(pixels[j+3]-pixels[k*4+3]));
+      }
+    }
+    edges[i]=score;
+    if(score>=10)candidates.push(i);
+  }
+  candidates.sort((a,b)=>edges[b]-edges[a]);
+  return {w,h,pixels,visible,edges,candidates};
+}
+// Quantize hue to keep the Canvas fallback's sprite cache small. Very dark
+// outlines need a light core to remain legible against the night sky.
+function pictureColor(data,i,edge){
+  const p=data.pixels,j=i*4,r=p[j],g=p[j+1],b=p[j+2];
+  const high=Math.max(r,g,b),low=Math.min(r,g,b);
+  if(!edge&&high<7)return 0;
+  if(high<36||high-low<18)return edge?0xfff1d9:0xd3e2fa;
+  const floor=low/high<.28?.1:low/high<.58?.27:.54;
+  const channel=v=>floor+(1-floor)*Math.round((v-low)/(high-low)*6)/6;
+  return packColor([channel(r),channel(g),channel(b)]);
+}
+function pictureWork(data,detail,outline){
+  const {w,h,visible,edges,candidates,pixels}=data;
+  const threshold=10+Math.round(102*(1-detail)**2);
+  const occupied=new Uint8Array(w*h),lines=[];
+  const radius=3.7-detail*2.1,reach=Math.floor(radius);
+  const selected=packColor(ink);
+  // Select the strongest point locally, then thin in scan order across the
+  // whole image. A complex corner cannot consume the remaining point budget.
+  for(const i of candidates){
+    if(edges[i]<threshold)break;
+    if(occupied[i])continue;
+    lines.push(i);
+    const x=i%w,y=Math.floor(i/w);
+    for(let dy=-reach;dy<=reach;dy++)for(let dx=-reach;dx<=reach;dx++){
+      if(dx*dx+dy*dy<radius*radius&&x+dx>=0&&x+dx<w&&y+dy>=0&&y+dy<h)
+        occupied[i+dy*w+dx]=1;
+    }
+  }
+  lines.sort((a,b)=>a-b);
+  const marks=[],limit=Math.min(lines.length,Math.round(1450+detail*1150));
+  const add=(i,r,c)=>marks.push([i%w+.5,Math.floor(i/w)+.5,r,c]);
+  for(let k=0;k<limit;k++){
+    const i=lines[Math.round(k*(lines.length-1)/Math.max(1,limit-1))];
+    const strength=edges[i]>90?1.14:.95;
+    add(i,outline?1.22:strength,outline?selected:pictureColor(data,i,true));
+  }
+  if(!outline&&candidates.length){
+    // Seeded offsets keep the fill irregular but stable across previews.
+    let seed=73;
+    const jitter=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296-.5)*.62;
+    const spacing=Math.max(4,Math.sqrt(w*h/(1100+detail*1100)));
+    for(let row=0,y=spacing/2;y<h;y+=spacing,row++){
+      for(let x=spacing*(row%2?.75:.25);x<w;x+=spacing){
+        const u=clamp(Math.floor(x+spacing*jitter()),0,w-1);
+        const v=clamp(Math.floor(y+spacing*jitter()),0,h-1);
+        const i=v*w+u;
+        if(!visible[i]||occupied[i])continue;
+        const rgb=pictureColor(data,i,false);
+        if(!rgb)continue;
+        const j=4*i,value=Math.max(pixels[j],pixels[j+1],pixels[j+2]);
+        add(i,.38+Math.round(value/6)/100,rgb);
+      }
+    }
+  }
+  if(marks.length<2)return null;
+  const margin=22;
+  for(const m of marks){m[0]+=margin;m[1]+=margin}
+  return {id:null,base:{width:w+margin*2,height:h+margin*2},strokes:[{type:'image',size:1,color:ink,marks}]};
+}
+const pictureDialog=$('imageDialog'),pictureFile=$('pictureFile');
+const pictureHint=$('imageNote').textContent;
+let raster=null,pictureDraft=null,outlineOnly=false,readId=0;
+function drawPicturePreview(){
+  if(!pictureDialog.open)return;
+  const canvas=$('imagePreview'),scale=Math.min(2,devicePixelRatio||1);
+  canvas.width=canvas.clientWidth*scale;canvas.height=canvas.clientHeight*scale;
+  if(pictureDraft)preview(canvas,pictureDraft);
+}
+function updatePicture(){
+  const detail=Number($('imageDetail').value);
+  $('detailValue').value=detail;
+  $('imageColor').setAttribute('aria-pressed',!outlineOnly);
+  $('imageOutline').setAttribute('aria-pressed',outlineOnly);
+  $('imageOutline').querySelector('i').style.background=cssColor(ink);
+  pictureDraft=raster&&pictureWork(raster,detail/100,outlineOnly);
+  $('useImage').disabled=$('fireImage').disabled=!pictureDraft;
+  $('imageNote').textContent=pictureDraft?pictureHint:'没有识别到清晰轮廓，请调高细节或换一张图片。';
+  drawPicturePreview();
+}
+function choosePicture(){pictureFile.click()}
+onTool($('importImage'),choosePicture);
+$('changeImage').onclick=choosePicture;
+pictureFile.onchange=async()=>{
+  const file=pictureFile.files[0];
+  pictureFile.value='';
+  if(!file)return;
+  const token=++readId;
+  if(!pictureDialog.open)pictureDialog.showModal();
+  $('imageNote').textContent='正在提取轮廓…';
+  $('fireImage').disabled=$('useImage').disabled=true;
+  raster=null;pictureDraft=null;drawPicturePreview();
+  const url=URL.createObjectURL(file);
+  try{
+    if(file.type==='image/svg+xml'||/\.svgz?$/i.test(file.name))throw Error();
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    if(token!==readId||!pictureDialog.open)return;
+    raster=readPicture(image);
+    outlineOnly=false;
+    $('imageDetail').value=55;
+    updatePicture();
+  }catch{
+    if(token===readId)$('imageNote').textContent='图片无法读取，请换一张 JPG、PNG 或 WebP 图片。';
+  }finally{URL.revokeObjectURL(url)}
+};
+$('imageColor').onclick=()=>{outlineOnly=false;updatePicture()};
+$('imageOutline').onclick=()=>{outlineOnly=true;updatePicture()};
+$('imageDetail').oninput=updatePicture;
+$('cancelImage').onclick=()=>pictureDialog.close();
+$('useImage').onclick=()=>resume(pictureDraft,pictureDialog);
+$('fireImage').onclick=()=>{
+  const points=sample(pictureDraft.strokes);
+  scene.classList.add('trying');
+  $('trialTools').hidden=false;
+  pictureDialog.close();editor(false);show.launch(points);
+};
+function endTrial(adjust){
+  scene.classList.remove('trying');
+  $('trialTools').hidden=true;
+  if(adjust){
+    editor(true);pictureDialog.showModal();drawPicturePreview();
+  }else resetPicture();
+}
+$('adjustImage').onclick=()=>endTrial(true);
+$('finishTrial').onclick=()=>endTrial(false);
+pictureDialog.onclose=()=>{
+  if($('trialTools').hidden&&!pictureDialog.open)resetPicture();
+};
+function resetPicture(){
+  readId++;raster=null;pictureDraft=null;
+  $('imagePreview').width=1;
+}
+window.addEventListener('resize',drawPicturePreview);
 </script>
 </body>
 </html>
