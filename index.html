@@ -207,14 +207,26 @@ main:has(.sheet[open]) #toast{visibility:hidden}
 }
 
 #imageModes button{transition:none}
-#imageDialog:not(.selecting) #selectionActions,
+#imageDialog:not(.selecting) :is(#selectionActions,#selectionTools,#addPortrait),
 #imageDialog.selecting :is(#imageModes,#detailControl,#pictureActions,#changeImage){display:none}
-#imageDialog.selecting #imagePreview{touch-action:none;cursor:crosshair;height:clamp(194px,49vh,430px)}
-#imageDialog.selecting #imageNote{min-height:2.8em;margin:4px 0 10px}
-@media(max-height:540px) and (min-width:541px){
-  #imageDialog.selecting #imagePreview{grid-row:1/4;height:68vh}
+#imageDialog.selecting #imagePreview{touch-action:none;cursor:crosshair;height:clamp(160px,45vh,420px);height:clamp(160px,45dvh,420px)}
+#imageDialog.selecting #imageNote{margin:8px 0 10px}
+#addPortrait{margin-left:auto;padding:0 7px;height:38px;color:#f4eee6}
+#addPortrait:not([hidden])+#chooseSubject{margin-left:6px;color:#c1c4d0}
+#selectionTools,#selectionTools>div{display:flex;align-items:center;gap:2px}
+#selectionTools>div{flex:2.2;border-radius:22px;padding:3px;background:#ffffff09}
+#selectionTools button{flex:1;height:38px;padding:0;gap:3px;white-space:nowrap;transition:none}
+#selectionTools button[aria-pressed=true]{color:white;background:#ffffff19}
+#selectionTools svg{width:17px;height:17px}
+@media(max-width:367px), (max-width:600px) and (max-height:540px){
+  #addPortrait,#selectionTools button{font-size:13px}
+  #selectionTools svg{width:15px;height:15px}
+  #imageDialog.selecting #imagePreview{margin:8px 0}
 }
-
+@media(max-height:540px) and (min-width:541px){
+  #imageDialog.selecting #imagePreview{grid-row:1/5;height:68vh;margin:0}
+  #imageDialog.selecting #imageNote{margin:0}
+}
 </style>
 <!--
 Copyright 2018 The Ma Shan Zheng Project Authors (https://github.com/googlefonts/mashanzheng)
@@ -377,8 +389,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </div>
 </section>
 <dialog id="imageDialog" class="sheet" aria-labelledby="imageTitle">
-<div class="albumHead"><h2 id="imageTitle">图片烟花</h2><button id="chooseSubject" disabled>圈选主体</button><button id="changeImage">换一张</button><button class="round" id="cancelImage" aria-label="关闭图片预览"><svg><use href="#close"/></svg></button></div>
+<div class="albumHead"><h2 id="imageTitle">图片烟花</h2><button id="addPortrait" hidden>加入人物</button><button id="chooseSubject" disabled>圈选主体</button><button id="changeImage">换一张</button><button class="round" id="cancelImage" aria-label="关闭图片预览"><svg><use href="#close"/></svg></button></div>
 <canvas id="imagePreview" aria-label="图片烟花预览"></canvas>
+<div id="selectionTools" role="group" aria-label="多主体圈选">
+<div><button id="addRegion" aria-pressed="true"><svg aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>添加</button>
+<button id="subtractRegion" aria-pressed="false"><svg aria-hidden="true"><path d="M5 12h14"/></svg>减去</button></div>
+<button id="undoRegion" aria-label="撤销上次圈选"><svg aria-hidden="true"><use href="#undo-icon"/></svg>撤销</button>
+<button id="clearRegions" aria-label="清空选区"><svg aria-hidden="true"><use href="#trash"/></svg>清空</button>
+</div>
 <div id="imageModes" role="group" aria-label="提取方式">
 <button id="imageFocus" aria-pressed="false">突出主体</button>
 <button id="imageColor" aria-pressed="true">原色</button>
@@ -1743,6 +1761,7 @@ function subjectPalette({pixels},mask){
   return [main,packColor(unpackColor(main).map(v=>v*.59+.41)),0xffefd7];
 }
 function focusPicture(data){
+  if(data.portrait?.classes&&(!data.manual||data.includesPortrait))return portraitFocus(data);
   const {w,h,pixels,visible,edges,candidates,simple}=data;
   const region=data.manual?visible:(!simple&&foreground(data));
   const mask=region?visible.map((v,i)=>v&&region[i]):visible;
@@ -1772,6 +1791,240 @@ function subjectColor(data,i){
   const hi=Math.max(p[j],p[j+1],p[j+2]),lo=Math.min(p[j],p[j+1],p[j+2]);
   if(hi<48||hi-lo<24)return colors[2];
   return lo/hi>.5?colors[1]:colors[0];
+}
+</script>
+<script>'use strict';
+// The model is fetched without the photo. Only a downscaled raster goes to a
+// local worker, and only the class labels come back. No camera or remote API.
+function segmentationWorker(){
+  let task;
+  async function load(bytes){
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const data=await new Response(stream).arrayBuffer();
+    let offset=24;
+    const files=Array.from(new Uint32Array(data,0,6),size=>{
+      const f=new Uint8Array(data,offset,size);offset+=size;return f;
+    });
+    const [bundle,loader,wasm,model,quant]=files;
+    const q=new DataView(data,quant.byteOffset,quant.byteLength);
+    const view=new DataView(data,model.byteOffset,model.byteLength);
+    for(let p=0;p<quant.length;){
+      let dest=q.getUint32(p,true),end=dest+q.getUint32(p+4,true);p+=8;
+      while(dest<end){
+        const scale=q.getFloat32(p,true);p+=4;
+        const next=Math.min(end,dest+256);
+        while(dest<next){view.setFloat32(dest,scale*q.getInt8(p++),true);dest+=4}
+      }
+    }
+    const blob=(src,type='text/javascript')=>URL.createObjectURL(new Blob([src],{type}));
+    const js=blob(bundle),wasmLoaderPath=blob(loader),wasmBinaryPath=blob(wasm,'application/wasm');
+    try{
+      self.exports={};
+      importScripts(js);
+      return await self.exports.ImageSegmenter.createFromOptions({wasmLoaderPath,wasmBinaryPath},
+        {baseOptions:{modelAssetBuffer:model},outputCategoryMask:true,outputConfidenceMasks:false});
+    }finally{
+      for(const url of [js,wasmLoaderPath,wasmBinaryPath])URL.revokeObjectURL(url);
+    }
+  }
+  self.onmessage=async({data})=>{
+    try{
+      if(data.bytes){task=load(data.bytes);await task;return}
+      const segmenter=await task;
+      const result=segmenter.segment(new ImageData(data.pixels,data.w,data.h));
+      const labels=result.categoryMask.getAsUint8Array().slice();
+      result.close();
+      self.postMessage({labels,id:data.id},[labels.buffer]);
+    }catch(e){self.postMessage({error:e.message||String(e)})}
+  };
+}
+const peopleEngine=(()=>{
+  let worker=null,loading=null,idle,seq=0;
+  const waiting=new Map();
+  function reset(error){
+    if(error)console.warn('人像分割暂不可用',error);
+    for(const done of waiting.values())done(null);
+    waiting.clear();worker?.terminate();worker=null;loading=null;
+  }
+  async function start(){
+    const file=document.getElementById('peoplePack');
+    let bytes;
+    if(file){
+      const binary=atob(file.textContent);
+      bytes=new Uint8Array(binary.length);
+      for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);
+    }else{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),35000);
+      try{
+        const response=await fetch('people-v1.bin',{
+          credentials:'omit',cache:'force-cache',signal:controller.signal
+        });
+        if(!response.ok)throw Error('模型加载失败');
+        bytes=new Uint8Array(await response.arrayBuffer());
+      }finally{clearTimeout(timer)}
+    }
+    const url=URL.createObjectURL(new Blob(['('+segmentationWorker.toString()+')()'],{type:'text/javascript'}));
+    try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    worker.onmessage=({data})=>{
+      if(data.error)return reset(data.error);
+      waiting.get(data.id)?.(data.labels);waiting.delete(data.id);
+    };
+    worker.onerror=e=>{e.preventDefault();reset(e.message)};
+    worker.postMessage({bytes},[bytes.buffer]);
+    return worker;
+  }
+  return async(data)=>{
+    if(!window.Worker||!window.OffscreenCanvas||!window.DecompressionStream)return null;
+    clearTimeout(idle);
+    try{
+      const engine=await (loading??=start());
+      // A slow first download must not process stale selections.
+      if(data!==raster)return null;
+      const {pixels,w,h}=data;
+      return await new Promise(resolve=>{
+        const id=++seq,copy=pixels.slice();
+        const timer=setTimeout(()=>reset('识别超时'),12000);
+        waiting.set(id,result=>{clearTimeout(timer);resolve(result)});
+        engine.postMessage({pixels:copy,w,h,id},[copy.buffer]);
+      });
+    }catch(e){reset(e.message);return null}
+    finally{clearTimeout(idle);idle=setTimeout(()=>reset(),90000)}
+  };
+})();
+</script>
+<script>'use strict';
+// Model labels: background, hair, skin, face, clothing, other accessories.
+// Only keep accessories close to the face (e.g. glasses), not stickers on top of clothes.
+function findPeople(data,labels){
+  const {w,h}=data,n=w*h;
+  if(!labels||labels.length!==n)return null;
+  const counts=[0,0,0,0,0,0];
+  for(const label of labels)counts[label]++;
+  if(counts[1]+counts[2]+counts[3]+counts[4]<n*.023||
+     counts[3]<n*.0015&&(counts[1]<n*.003||counts[2]+counts[4]<n*.015))return null;
+  const nearFace=localMean(labels.map(v=>+(v===3)),w,h,9);
+  const classes=labels.map((v,i)=>v===5?(nearFace[i]>.16?3:0):v);
+  const coverage=localMean(classes.map(Boolean),w,h,1);
+  const mask=classes.map((v,i)=>+(v>0&&coverage[i]>.42&&data.pixels[i*4+3]>48));
+  return {classes,mask,labels};
+}
+// Build a one-pixel ridge map before spacing sparks. Local maxima across
+// each gradient avoid parallel rows of light on lips, frames and fingers.
+function portraitFocus(data){
+  const {w,h,portrait,pixels,visible,manual}=data,n=w*h;
+  const {mask,classes}=portrait;
+  const keep=manual?visible:mask;
+  const tone=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    const j=i*4;
+    tone[i]=.299*pixels[j]+.587*pixels[j+1]+.114*pixels[j+2];
+  }
+  const smooth=localMean(tone,w,h,1),coarse=localMean(tone,w,h,3);
+  const gradient=new Float32Array(n),direction=new Int16Array(n);
+  const strength=new Float32Array(n),kind=new Uint8Array(n),points=[];
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    const a=classes[i]===4&&mask[i]?coarse:smooth;
+    const dx=a[i+1]-a[i-1],dy=a[i+w]-a[i-w];
+    gradient[i]=Math.hypot(dx,dy);
+    direction[i]=Math.abs(dx)>2.41*Math.abs(dy)?1:Math.abs(dy)>2.41*Math.abs(dx)?w:dx*dy<0?w-1:w+1;
+  }
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    if(!keep[i])continue;
+    const label=mask[i]?classes[i]:0;
+    const neighbours=[i-1,i+1,i-w,i+w];
+    const outer=label&&neighbours.some(k=>!mask[k]&&portrait.labels[k]!==5);
+    const join=(label===2||label===3)&&neighbours.some(k=>mask[k]&&classes[k]!==label&&classes[k]!==2&&classes[k]!==3);
+    const d=direction[i],g=gradient[i];
+    // Class contours have their own budget, even on dark hair or a pale sleeve.
+    if(outer||join){
+      kind[i]=outer?1:2;
+      strength[i]=260+Math.min(g,140);
+    }else{
+      if(g<gradient[i-d]||g<=gradient[i+d])continue;
+      const gain=[1.05,.65,.92,1.55,.66][label];
+      strength[i]=g*gain;
+      if(strength[i]<3)continue;
+      kind[i]=3;
+    }
+    points.push(i);
+  }
+  points.sort((a,b)=>strength[b]-strength[a]);
+  const skin=mask.map((v,i)=>+(v&&(classes[i]===2||classes[i]===3)));
+  const avg=localMean(tone,w,h,6);
+  // Clip only the tails of the skin luminance distribution, so a dim
+  // portrait and a backlit one both retain shadows around the eyes.
+  const shade=new Float32Array(n);
+  for(const label of [2,3]){
+    const levels=tone.filter((v,i)=>classes[i]===label).sort();
+    if(!levels.length)continue;
+    const black=levels[Math.floor(.025*levels.length)],white=levels[Math.floor(.98*levels.length)];
+    for(let i=0;i<n;i++)if(classes[i]===label){
+      const f=(tone[i]-black)/Math.max(48,white-black);
+      shade[i]=clamp(.19+.67*f+(tone[i]-avg[i])*.008);
+    }
+  }
+  return {...data,localized:true,lines:{keep,kind,points,strength,tone,shade,skin,avg}};
+}
+function portraitWork(data,detail,outline){
+  const {w,h,lines,portrait:{classes,mask}}=data;
+  const {keep,points,kind,strength,tone,shade,skin}=lines;
+  const used=new Uint8Array(w*h),marks=[];
+  const main=0xffb974,light=0xffeac7,soft=0xe08c67;
+  const selected=packColor(ink);
+  const add=(i,r,color)=>marks.push([i%w+22.5,Math.floor(i/w)+22.5,r,outline?selected:color]);
+  const threshold=4+31*(1-detail)**1.8;
+  for(const i of points){
+    if(strength[i]<threshold||marks.length>1500+detail*1300)break;
+    if(used[i])continue;
+    const x=i%w,y=Math.floor(i/w),label=mask[i]?classes[i]:0;
+    const edge=kind[i]!==3,face=label===3,fabric=label===4;
+    if(!outline&&skin[i]&&!edge)continue;
+    const gap=(edge?2.85:face?2.75:fabric?4.8:3.6)-1.35*detail;
+    const radius=Math.floor(gap);
+    for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+      if(dx*dx+dy*dy<gap*gap&&x+dx>=0&&x+dx<w&&y+dy>=0&&y+dy<h)used[i+dy*w+dx]=1;
+    }
+    const r=kind[i]===1?1.07:kind[i]===2?.89:clamp(.64+strength[i]*.009,.62,1.02);
+    add(i,r,edge?main:face||label===2?light:fabric?soft:main);
+  }
+  if(!outline){
+    let seed=11;
+    const jitter=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296-.5);
+    // Staggered, stable halftones: a dark pupil or mouth stays dark instead
+    // of turning into a bright ring. Density is bounded on close-up photos.
+    // Preserve small reflective details such as the rims of glasses.
+    const highlights=new Uint8Array(w*h);
+    for(let i=w+1;i<skin.length-w-1;i++){
+      if(!keep[i]||classes[i]!==3||used[i]||tone[i]-lines.avg[i]<18)continue;
+      const ridge=Math.max(tone[i]-Math.max(tone[i-1],tone[i+1]),tone[i]-Math.max(tone[i-w],tone[i+w]));
+      if(ridge<7||highlights[i-1]||highlights[i-w])continue;
+      highlights[i]=1;
+      add(i,clamp(.65+ridge*.007,.7,.95),light);
+    }
+    const step=Math.max(1.16,1.78-.85*detail,Math.sqrt(skin.reduce((a,b)=>a+b,0)/5600));
+    for(let row=0,y=.5;y<h;y+=step,row++)for(let x=.5+(row%2)*step*.5;x<w;x+=step){
+      const i=Math.floor(y)*w+Math.floor(x);
+      if(!keep[i]||!skin[i]||highlights[i]||shade[i]<.03)continue;
+      const f=shade[i],c=f>.88?light:f>.5?main:soft;
+      const r=classes[i]===2?.24+f*.33:.255+f*.382;
+      marks.push([x+22+jitter()*.56,y+22+jitter()*.56,r,c]);
+    }
+    const size=6.4-2.3*detail;
+    for(let y=size/2;y<h;y+=size)for(let x=size/2;x<w;x+=size){
+      const u=clamp(Math.floor(x+jitter()*size*.84),0,w-1);
+      const v=clamp(Math.floor(y+jitter()*size*.84),0,h-1);
+      const i=v*w+u;
+      if(!keep[i]||used[i]||skin[i])continue;
+      const label=mask[i]?classes[i]:0;
+      if(label===4&&jitter()<.25)continue;
+      const r=(label===4?.19:.23)+tone[i]*.0016;
+      add(i,r,soft);
+    }
+  }
+  if(marks.length<2)return null;
+  return {id:null,base:{width:w+44,height:h+44},strokes:[{type:'image',size:1,color:ink,marks}]};
 }
 </script>
 <script>'use strict';
@@ -1852,6 +2105,7 @@ function pictureColor(data,i,edge){
   return packColor([channel(r),channel(g),channel(b)]);
 }
 function pictureWork(data,detail,outline){
+  if(data.lines)return portraitWork(data,detail,outline);
   const {w,h,visible,edges,candidates,pixels}=data;
   const focus=!!data.colors;
   const threshold=focus&&(!data.simple||data.busy)?12+95*(1-detail)**1.65:10+Math.round(102*(1-detail)**2);
@@ -1935,14 +2189,41 @@ function updatePicture(){
   $('imageOutline').setAttribute('aria-pressed',mode==='outline');
   $('imageOutline').querySelector('i').style.background=cssColor(ink);
   const area=selectedArea||raster;
-  if(area&&mode==='focus'&&!focused)focused=focusPicture(area);
-  const source=mode==='focus'?focused:area;
+  const useFocus=mode==='focus'||(mode==='outline'&&area?.portrait&&(!area.manual||area.includesPortrait));
+  if(area&&useFocus&&!focused)focused=focusPicture(area);
+  const source=useFocus?focused:area;
   pictureDraft=source&&pictureWork(source,detail/100,mode==='outline');
   $('useImage').disabled=$('fireImage').disabled=!pictureDraft;
-  const hint=selectedArea?'已圈选主体。点「重新圈选」可修改或恢复自动。':
+  const hint=selectedArea?'点「继续圈选」可添加、减去或撤销选区。':
+    source?.lines?'已突出人物。圈选时点「加入人物」可补选其他主体。':
+    raster?.pending?'正在本机识别人像，首次需加载约 7 MB。':
+    raster?.unavailable?'人像模型暂不可用，可圈选一个或多个主体。':
     mode==='focus'?'想突出其他部分？点「圈选主体」在原图上画圈。':pictureHint;
-  $('imageNote').textContent=pictureDraft?hint:'没有识别到清晰轮廓，请调高细节或换一张图片。';
+  $('imageNote').textContent=pictureDraft||raster?.pending?hint:'没有识别到清晰轮廓，请调高细节或换一张图片。';
   drawPicturePreview();
+}
+// Flat drawings go straight to the original fast path. A white studio
+// backdrop can also be uniform, so check for continuous tones inside it.
+function needsPortrait(data){
+  if(!data.candidates.length)return false;
+  if(!data.simple||data.busy)return true;
+  const bins=new Set(),p=data.pixels;
+  for(let i=0;i<data.visible.length;i+=3)if(data.visible[i]){
+    const j=i*4;
+    bins.add((p[j]>>4)*256+(p[j+1]>>4)*16+(p[j+2]>>4));
+    if(bins.size>=145)return true;
+  }
+  return false;
+}
+async function recognizePicture(data){
+  const labels=await peopleEngine(data);
+  if(data!==raster||(!pictureDialog.open&&$('trialTools').hidden))return;
+  data.pending=false;
+  data.unavailable=!labels;
+  data.portrait=findPeople(data,labels);
+  if(data.portrait&&!selectedArea)focused=null;
+  if(pictureDialog.classList.contains('selecting'))refreshSelectionTools();
+  else if(!selectedArea)updatePicture();
 }
 function choosePicture(){pictureFile.click()}
 onTool($('importImage'),choosePicture);
@@ -1966,9 +2247,11 @@ pictureFile.onchange=async()=>{
     if(token!==readId||!pictureDialog.open)return;
     raster=readPicture(image);
     $('chooseSubject').disabled=false;
-    mode=raster.simple&&!raster.busy?'color':'focus';
+    raster.pending=needsPortrait(raster);
+    mode=raster.pending?'focus':'color';
     $('imageDetail').value=55;
     updatePicture();
+    if(raster.pending)recognizePicture(raster);
   }catch{
     if(token===readId)$('imageNote').textContent='图片无法读取，请换一张 JPG、PNG 或 WebP 图片。';
   }finally{URL.revokeObjectURL(url)}
@@ -2002,7 +2285,7 @@ function endTrial(adjust){
   scene.classList.remove('trying');
   $('trialTools').hidden=true;
   if(adjust){
-    editor(true);pictureDialog.showModal();drawPicturePreview();
+    editor(true);pictureDialog.showModal();updatePicture();
   }else resetPicture();
 }
 $('adjustImage').onclick=()=>endTrial(true);
@@ -2019,14 +2302,52 @@ function resetPicture(){
 window.addEventListener('resize',drawPicturePreview);
 </script>
 <script>'use strict';
-// Store the freehand selection in source pixels. Rotating the phone only
-// changes the display transform, never the selected area or the work.
-const selectionCanvas=$('imagePreview');
-let loop=[],outlinePath=null,activeFinger=null,placement;
+// All selection masks use the small source raster, independent of screen rotation.
+// A new operation takes a fresh mask. Cancelling never modifies a confirmed one.
+const selectionCanvas=$('imagePreview'),selectionLayer=document.createElement('canvas');
+const maskContext=selectionLayer.getContext('2d',{willReadFrequently:true});
+let loop=[],activeFinger=null,placement,selectionSteps=[],subtracting=false;
+const lastRegion=()=>selectionSteps[selectionSteps.length-1];
 function leaveSelection(){
   pictureDialog.classList.remove('selecting');
-  $('chooseSubject').textContent=selectedArea?'重新圈选':'圈选主体';
-  loop=[];outlinePath=null;activeFinger=null;
+  $('chooseSubject').textContent=selectedArea?'继续圈选':'圈选主体';
+  $('addPortrait').hidden=true;
+  loop=[];selectionSteps=[];activeFinger=null;subtracting=false;
+}
+function refreshSelectionTools(message){
+  if(!pictureDialog.classList.contains('selecting'))return;
+  const step=lastRegion(),empty=!step?.mask,busy=activeFinger!==null;
+  if(empty)subtracting=false;
+  $('addRegion').setAttribute('aria-pressed',!subtracting);
+  $('subtractRegion').setAttribute('aria-pressed',subtracting);
+  $('addPortrait').hidden=!raster.portrait?.mask;
+  $('addRegion').disabled=$('addPortrait').disabled=busy;
+  $('subtractRegion').disabled=$('clearRegions').disabled=$('applySubject').disabled=empty||busy;
+  $('undoRegion').disabled=!step||busy;
+  $('imageNote').textContent=message||(subtracting?'圈出要去掉的区域，点「添加」可补选。':
+    !empty?'可继续圈选其他主体，重叠区域会合并。':
+    raster.portrait?.mask?'点「加入人物」保留人像，再圈选其他主体。':'可连续圈选多个主体，松手自动合并。');
+}
+// Shade only the excluded area. Refresh the overlay once per operation,
+// including when multiple rings overlap or one region has a hole.
+function paintSelectionMask(){
+  const {w,h}=raster,mask=lastRegion()?.mask;
+  if(!mask)return;
+  const shade=maskContext.createImageData(w,h),p=shade.data;
+  for(let i=0;i<mask.length;i++){
+    if(!mask[i])p[4*i+3]=152;
+    else if(!mask[i-w]||!mask[i+w]||!mask[i-1]||!mask[i+1]||i%w===0||i%w===w-1){
+      p[4*i]=p[4*i+1]=p[4*i+2]=255;p[4*i+3]=220;
+    }
+  }
+  maskContext.putImageData(shade,0,0);
+}
+function linePath(){
+  const path=new Path2D();
+  path.moveTo(...loop[0]);
+  for(let i=1;i<loop.length;i++)path.lineTo(...loop[i]);
+  path.closePath();
+  return path;
 }
 function drawSelection(canvas){
   const {w,h,surface}=raster,ctx=canvas.getContext('2d');
@@ -2036,33 +2357,53 @@ function drawSelection(canvas){
   ctx.save();ctx.setTransform(scale,0,0,scale,x,y);
   ctx.fillStyle='#3c3d42';ctx.fillRect(0,0,w,h);
   ctx.drawImage(surface,0,0);
-  if(loop.length){
-    const line=new Path2D();
-    line.moveTo(...loop[0]);
-    for(let i=1;i<loop.length;i++)line.lineTo(...loop[i]);
-    outlinePath=line;
-    if(loop.length>=3){
-      const shade=new Path2D(line);shade.rect(0,0,w,h);
-      ctx.fillStyle='#030511ab';ctx.fill(shade,'evenodd');
-      line.closePath();
-    }
-    const px=canvas.width/canvas.clientWidth/scale;
-    ctx.strokeStyle='#0008';ctx.lineWidth=3*px;ctx.stroke(line);
-    ctx.strokeStyle='white';ctx.lineWidth=1.7*px;ctx.stroke(line);
+  if(lastRegion()?.mask)ctx.drawImage(selectionLayer,0,0);
+  if(loop.length>1){
+    const path=linePath(),px=canvas.width/canvas.clientWidth/scale;
+    ctx.fillStyle=subtracting?'#1c0d0b7a':'#ffffff28';ctx.fill(path,'evenodd');
+    ctx.strokeStyle='#0008';ctx.lineWidth=3*px;ctx.stroke(path);
+    ctx.strokeStyle=subtracting?'#ffb99c':'white';ctx.lineWidth=1.7*px;ctx.stroke(path);
   }
   ctx.restore();
+}
+function repaintSelection(message){
+  refreshSelectionTools(message);
+  paintSelectionMask();drawSelection(selectionCanvas);
 }
 onTool($('chooseSubject'),()=>{
   if(!raster)return;
   if(pictureDialog.classList.contains('selecting')){
     leaveSelection();updatePicture();return;
   }
+  selectionSteps=selectedArea?.selectionSteps?.slice()||[];
+  selectionLayer.width=raster.w;selectionLayer.height=raster.h;
   pictureDialog.classList.add('selecting');
   $('chooseSubject').textContent='取消';
-  $('imageNote').textContent='沿主体外侧画一圈，松手自动闭合。再画一次可重选。';
-  $('applySubject').disabled=true;
-  drawPicturePreview();
+  refreshSelectionTools();paintSelectionMask();drawPicturePreview();
 });
+function combineRegion(region,person=false){
+  const prev=lastRegion(),old=prev?.mask;
+  const mask=old?old.slice():new Uint8Array(region.length);
+  const value=subtracting?0:1;
+  let changed=false;
+  for(let i=0;i<mask.length;i++)if(region[i]&&mask[i]!==value){
+    mask[i]=value;changed=true;
+  }
+  if(!changed&&(!person||prev?.hasPerson)){
+    repaintSelection(person?'人物已在选区内，可继续圈选。':subtracting?'未碰到已有选区，请重新圈选。':'请圈选新的区域。');
+    return;
+  }
+  const hasPerson=(person||prev?.hasPerson)&&mask.some((v,i)=>v&&raster.portrait.mask[i]);
+  selectionSteps.push({mask:mask.some(Boolean)?mask:null,hasPerson:!!hasPerson});
+  repaintSelection();
+}
+onTool($('addRegion'),()=>{subtracting=false;refreshSelectionTools()});
+onTool($('subtractRegion'),()=>{subtracting=true;refreshSelectionTools()});
+onTool($('addPortrait'),()=>{
+  subtracting=false;combineRegion(raster.portrait.mask,true);
+});
+onTool($('undoRegion'),()=>{selectionSteps.pop();repaintSelection()});
+onTool($('clearRegions'),()=>{selectionSteps.push({mask:null});repaintSelection()});
 function addVertex(event){
   const {x,y,scale}=placement,rect=selectionCanvas.getBoundingClientRect();
   const u=clamp(((event.clientX-rect.left)*selectionCanvas.width/rect.width-x)/scale,0,raster.w);
@@ -2074,8 +2415,7 @@ function addVertex(event){
 selectionCanvas.onpointerdown=e=>{
   if(!pictureDialog.classList.contains('selecting')||activeFinger!==null||e.button!==0)return;
   activeFinger=e.pointerId;selectionCanvas.setPointerCapture(activeFinger);
-  loop=[];$('applySubject').disabled=true;
-  addVertex(e);drawSelection(selectionCanvas);
+  loop=[];refreshSelectionTools();addVertex(e);drawSelection(selectionCanvas);
 };
 selectionCanvas.onpointermove=e=>{
   if(e.pointerId!==activeFinger)return;
@@ -2083,14 +2423,18 @@ selectionCanvas.onpointermove=e=>{
   for(const p of points?.length?points:[e])addVertex(p);
   drawSelection(selectionCanvas);
 };
-selectionCanvas.onpointerup=selectionCanvas.onpointercancel=e=>{
+selectionCanvas.onpointerup=selectionCanvas.onpointercancel=selectionCanvas.onlostpointercapture=e=>{
   if(e.pointerId!==activeFinger)return;
   activeFinger=null;
-  if(e.type==='pointercancel')loop=[];
-  else addVertex(e);
-  $('applySubject').disabled=loop.length<3;
-  $('imageNote').textContent=loop.length>=3?'确认后只保留圈内的部分。再画一次可重选。':'用手指沿主体外侧画一圈。';
-  drawSelection(selectionCanvas);
+  if(e.type==='pointerup')addVertex(e);
+  if(e.type!=='pointerup'||loop.length<3){
+    loop=[];repaintSelection();return;
+  }
+  const {w,h}=raster;
+  maskContext.clearRect(0,0,w,h);
+  maskContext.fill(linePath(),'evenodd');loop=[];
+  const pixels=maskContext.getImageData(0,0,w,h).data;
+  combineRegion(raster.visible.map((_,i)=>pixels[i*4+3]>127?1:0));
 };
 function setArea(area){
   selectedArea=area;focused=null;mode='focus';
@@ -2098,17 +2442,13 @@ function setArea(area){
 }
 onTool($('autoSubject'),()=>setArea(null));
 onTool($('applySubject'),()=>{
-  const {w,h,visible,candidates}=raster;
-  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-  const ctx=canvas.getContext('2d');
-  ctx.fill(outlinePath,'evenodd');
-  const pixels=ctx.getImageData(0,0,w,h).data;
-  const mask=visible.map((v,i)=>v&&pixels[i*4+3]>127?1:0);
+  const {visible,candidates}=raster,step=lastRegion();
+  const mask=visible.map((v,i)=>v&&step.mask[i]?1:0);
   const kept=candidates.filter(i=>mask[i]);
   if(kept.length<3){
-    $('imageNote').textContent='圈内没有清晰的线条，请再圈大一些。';return;
+    $('imageNote').textContent='选区内没有清晰的线条，请再圈大一些。';return;
   }
-  setArea({...raster,visible:mask,candidates:kept,manual:true});
+  setArea({...raster,visible:mask,candidates:kept,manual:true,includesPortrait:step.hasPerson,selectionSteps});
 });
 </script>
 </body>
